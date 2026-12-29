@@ -15,7 +15,8 @@ import { overlayTheme } from "@/lib/export/theme-zip";
 import { getProject } from "@/lib/db/projects";
 import type { JobContext } from "@/lib/jobs/runner";
 import { prisma } from "@/lib/db/client";
-import { runExportBundle } from "@/lib/export/bundle";
+import { runPreflight } from "@/lib/export/preflight";
+import { requireReady, runExportBundle } from "@/lib/export/bundle";
 import { runContent } from "@/lib/pipeline/content";
 import { runListing } from "@/lib/pipeline/listing";
 import { fromDataRelative } from "@/lib/security/paths";
@@ -261,6 +262,42 @@ describe("CSV validator", () => {
   });
 });
 
+describe("what gets published", () => {
+  it("leaves unverified [CONFIRM] lines out of pages and collections, and keeps them on the checklist", async () => {
+    const p = await dripperProject("Published pages");
+    await runContent(ctxFor(p.id));
+    const project = await getProject(p.id);
+    const note = "<p>[CONFIRM: add a sentence on how the fabric was checked]</p>";
+    const withNotes = {
+      ...project,
+      content: {
+        ...project.content!,
+        pages: project.content!.pages.map((pg) => ({ ...pg, bodyHtml: `${pg.bodyHtml}${note}` })),
+        collections: project.content!.collections.map((c) => ({
+          ...c,
+          descriptionHtml: `<p>Everyday pieces.</p>${note}`,
+        })),
+      },
+    };
+    const ready = requireReady(withNotes);
+    for (const pg of ready.content.pages) expect(pg.bodyHtml).not.toMatch(/\[CONFIRM:/);
+    for (const c of ready.content.collections)
+      expect(c.descriptionHtml).toBe("<p>Everyday pieces.</p>");
+    // The merchant's own copy, and so the checklist, still has every note.
+    expect(withNotes.content.pages[0]!.bodyHtml).toContain("[CONFIRM:");
+    const pf = runPreflight({
+      listing: project.listing,
+      content: withNotes.content,
+      brand: project.brandKit,
+      analysis: project.analysis,
+      assets: [],
+    });
+    const item = pf.items.find((i) => i.id === "confirm")!;
+    expect(item.status).toBe("warn");
+    expect(item.detail).toMatch(/in the store content \(.*Page: /);
+  });
+});
+
 describe("Dawn theme files", () => {
   it("builds theme JSON that matches Dawn's schemas, and rejects bad values", async () => {
     const p = await dripperProject("Theme");
@@ -462,6 +499,10 @@ describe("export bundle", () => {
       `Upload zip file** and choose \`${themeName}\``,
     );
     expect(zip.readAsText("legal/placeholders-to-fill.md")).toMatch(/\[SUPPORT EMAIL\]/);
+    // Nothing that gets published carries an unverified note, pages included.
+    for (const e of zip.getEntries())
+      if (/^(pages|products|theme)\/.*\.(html|json|csv)$/.test(e.entryName))
+        expect(zip.readAsText(e.entryName), e.entryName).not.toMatch(/\[CONFIRM:/);
     expect((await getProject(p.id)).status).toBe("exported");
   });
 

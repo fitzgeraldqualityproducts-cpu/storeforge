@@ -42,7 +42,15 @@ export function requireReady(project: ProjectRecord) {
     ...project.listing,
     descriptionHtml: withoutConfirm(project.listing.descriptionHtml),
   };
-  return { listing, content: project.content, brand: project.brandKit };
+  const content = {
+    ...project.content,
+    pages: project.content.pages.map((p) => ({ ...p, bodyHtml: withoutConfirm(p.bodyHtml) })),
+    collections: project.content.collections.map((c) => ({
+      ...c,
+      descriptionHtml: withoutConfirm(c.descriptionHtml),
+    })),
+  };
+  return { listing, content, brand: project.brandKit };
 }
 
 /** Make sure every active image has a processed file (runs the image step if needed). */
@@ -236,7 +244,10 @@ export async function runExportBundle(ctx: JobContext, rawOptions: unknown = ctx
     ...Object.entries(themeText).map(([name, data]) => ({ name: `theme/${name}`, data })),
     { name: "brand/brand-kit.json", data: json(brand) },
     { name: "brand/brand-guide.md", data: brandGuide(brand, storeName) },
-    { name: "legal/placeholders-to-fill.md", data: placeholdersDoc(content, project.listing) },
+    {
+      name: "legal/placeholders-to-fill.md",
+      data: placeholdersDoc(project.content ?? content, project.listing),
+    },
     { name: "validation-report.json", data: json(report) },
   ];
   if (themeZipPath) entries.push({ name: path.basename(themeZipPath), path: themeZipPath });
