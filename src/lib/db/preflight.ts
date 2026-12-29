@@ -1,3 +1,4 @@
+import { supplierCost } from "@/lib/pipeline/listing";
 import "server-only";
 import { runPreflight } from "@/lib/export/preflight";
 import type { ImageAsset } from "@/lib/schemas";
@@ -30,5 +31,6 @@ export async function projectPreflight(project: ProjectRecord, assets: ImageAsse
     analysis: project.analysis,
     assets: assets.filter((a) => !a.discarded),
     otherHandles: await otherHandles(project.id),
+    supplierCost: supplierCost(project),
   });
 }

@@ -13,6 +13,8 @@ export interface PricingInputs {
   targetPrice: number | null;
   competitorPrice: number | null;
   competitorSource?: string;
+  /** Where the cost came from when it wasn't typed in, e.g. "alibaba.com". */
+  costSource?: string;
   compareAtEnabled: boolean;
   regularPrice: number | null;
 }
@@ -38,6 +40,14 @@ export function suggestPrice(i: PricingInputs): PricingSuggestion {
   const cost = i.unitCost != null && i.unitCost > 0 ? i.unitCost : null;
   let price: number | null = null;
 
+  if (cost != null && i.costSource) {
+    steps.push(
+      `${i.costSource} is a supplier, so its price of ${$(cost)} is treated as your cost per item, not as the selling price.`,
+    );
+    warnings.push(
+      "The cost is the supplier's listed price. Add shipping to you and any fees per item in the cost field so the margin is real.",
+    );
+  }
   if (i.competitorPrice != null && i.competitorPrice > 0) {
     steps.push(
       `Market reference: ${$(i.competitorPrice)}${i.competitorSource ? ` (${i.competitorSource})` : ""}.`,
@@ -113,4 +123,12 @@ export function suggestPrice(i: PricingInputs): PricingSuggestion {
     steps,
     warnings,
   };
+}
+
+/** Wholesale and dropshipping sites: the price shown there is what the merchant pays. */
+const SUPPLIER_HOSTS =
+  /(^|\.)(alibaba\.com|1688\.com|aliexpress\.(com|us)|dhgate\.com|made-in-china\.com|globalsources\.com|indiamart\.com|cjdropshipping\.com|temu\.com|banggood\.com|faire\.com|wholesalecentral\.com|tradeindia\.com|ec21\.com|yiwugo\.com)$/i;
+
+export function isSupplierSite(domain: string | null | undefined): boolean {
+  return Boolean(domain && SUPPLIER_HOSTS.test(domain.trim().toLowerCase()));
 }

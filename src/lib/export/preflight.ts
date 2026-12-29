@@ -54,6 +54,8 @@ export interface PreflightInput {
   assets: ImageAsset[];
   /** Product handles used by the merchant's other StoreForge projects. */
   otherHandles?: string[];
+  /** The supplier's price for one unit, when the product came from a wholesale site. */
+  supplierCost?: { cost: number; source: string } | null;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -191,23 +193,37 @@ export function runPreflight(i: PreflightInput): Preflight {
       (v) => v.costPerItem != null && !(v.price > v.costPerItem),
     );
     const withCost = listing.variants.filter((v) => v.costPerItem != null).length;
-    add({
-      id: "margin",
-      label: "Price above cost",
-      status: losing.length ? "fail" : withCost ? "pass" : "warn",
-      detail: losing.length
-        ? losing
-            .slice(0, 3)
-            .map(
-              (v) =>
-                `${[v.option1, v.option2, v.option3].filter(Boolean).join(" / ")}: ${formatMoney(v.price, currency)} vs cost ${formatMoney(v.costPerItem!, currency)}`,
-            )
-            .join("; ")
-        : withCost
-          ? "Every variant with a cost is priced above it."
-          : "No cost per item entered, so the margin can't be checked.",
-      step: "listing",
-    });
+    // With no cost entered, the supplier's own price is still a floor nobody should sell at.
+    const supplier = i.supplierCost ?? null;
+    const atSupplierPrice = supplier
+      ? listing.variants.filter((v) => v.costPerItem == null && !(v.price > supplier.cost))
+      : [];
+    if (atSupplierPrice.length && !losing.length) {
+      add({
+        id: "margin",
+        label: "Price above cost",
+        status: "fail",
+        detail: `${plural(atSupplierPrice.length, "variant")} priced at ${formatMoney(atSupplierPrice[0]!.price, currency)}, which is what ${supplier!.source} charges you (${formatMoney(supplier!.cost, currency)}). You would make nothing on each sale. Raise the price in the listing step.`,
+        step: "listing",
+      });
+    } else
+      add({
+        id: "margin",
+        label: "Price above cost",
+        status: losing.length ? "fail" : withCost ? "pass" : "warn",
+        detail: losing.length
+          ? losing
+              .slice(0, 3)
+              .map(
+                (v) =>
+                  `${[v.option1, v.option2, v.option3].filter(Boolean).join(" / ")}: ${formatMoney(v.price, currency)} vs cost ${formatMoney(v.costPerItem!, currency)}`,
+              )
+              .join("; ")
+          : withCost
+            ? "Every variant with a cost is priced above it."
+            : "No cost per item entered, so the margin can't be checked.",
+        step: "listing",
+      });
 
     // Variant matrix
     const variantErrors = validateVariants(listing.options, listing.variants);

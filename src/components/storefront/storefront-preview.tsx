@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { googleFontsHref } from "@/lib/brand/fonts";
+import { shopperReady } from "@/lib/content/structure";
 import { productPath, resolvePreviewRoute } from "@/lib/content/preview-routes";
 import { highlightPlaceholders } from "@/lib/listing/text";
 import type { BrandKit, ProductListing, StoreContent } from "@/lib/schemas";
@@ -59,7 +60,7 @@ export interface PreviewImage {
 export function StorefrontPreview({
   brand,
   listing,
-  content,
+  content: rawContent,
   images,
   currency,
   logoUrl,
@@ -113,6 +114,8 @@ export function StorefrontPreview({
     "--sf-heading": `"${heading}", Georgia, serif`,
     "--sf-body": `"${body}", system-ui, sans-serif`,
   } as React.CSSProperties;
+  // The same view the exported theme gets: no unfilled [PLACEHOLDER] reaches a shopper.
+  const content = shopperReady(rawContent);
   const storeName = content.settings.storeName || brand.selectedName || "Your store";
   const price = listing?.variants[0]?.price;
   const priceText = price != null ? formatMoney(price, currency) : null;
