@@ -278,7 +278,7 @@ export function runPreflight(i: PreflightInput): Preflight {
       label: "Facts confirmed",
       status: confirm.length ? "warn" : "pass",
       detail: confirm.length
-        ? `${plural(confirm.length, "[CONFIRM] marker")} in the description: ${[...new Set(confirm)].slice(0, 4).join(", ")}. Check and remove them before publishing.`
+        ? `${plural(confirm.length, "[CONFIRM] marker")} in the description: ${[...new Set(confirm)].slice(0, 4).join(", ")}. Shoppers don't see those lines: they're left out of the store until you confirm each fact in the listing step.`
         : "No [CONFIRM] markers left in the description.",
       step: "listing",
     });

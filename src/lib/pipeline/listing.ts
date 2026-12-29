@@ -189,6 +189,21 @@ function grams(project: ProjectRecord): number {
   return 0;
 }
 
+/**
+ * The previous variants with any automatic price replaced by the new suggestion. A price counts
+ * as the merchant's own only if it differs from what the app last suggested and isn't at or
+ * below the supplier's price (an older build's mistake).
+ */
+export function keepMerchantPrices(project: ProjectRecord, suggested: number) {
+  const last = project.listingMeta?.pricing?.suggestedPrice ?? null;
+  const supplier = supplierCost(project);
+  return (project.listing?.variants ?? []).map((v) => {
+    const automatic =
+      !(v.price > 0) || v.price === last || (supplier != null && v.price <= supplier.cost);
+    return automatic && suggested > 0 ? { ...v, price: suggested } : v;
+  });
+}
+
 /** Step 4: pricing → copy → originality check → variants → SEO pass. */
 export async function runListing(
   ctx: JobContext,
@@ -218,7 +233,7 @@ export async function runListing(
       compareAtPrice: pricing.compareAtPrice,
     },
     // On regeneration, keep what the merchant set per variant (SKU, stock, barcode…).
-    project.listing?.variants ?? [],
+    keepMerchantPrices(project, pricing.suggestedPrice),
   );
 
   await ctx.progress("listing", at(0.75), "SEO pass: title, meta description, handle, alt text");

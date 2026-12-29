@@ -11,7 +11,7 @@ import { hydrateExport } from "@/lib/db/exports";
 import { getProject, updateProject, type ProjectRecord } from "@/lib/db/projects";
 import { UserFacingError } from "@/lib/errors";
 import type { JobContext } from "@/lib/jobs/runner";
-import { toHandle } from "@/lib/listing/text";
+import { toHandle, withoutConfirm } from "@/lib/listing/text";
 import { runImages } from "@/lib/pipeline/images";
 import { visionFor } from "@/lib/pipeline/run";
 import { BundleOptions, ValidationReport, type ImageAsset } from "@/lib/schemas";
@@ -37,7 +37,12 @@ export function requireReady(project: ProjectRecord) {
   if (!project.content) throw new UserFacingError("Write the store content before exporting.");
   if (!project.brandKit?.selectedName)
     throw new UserFacingError("Create the brand kit before exporting.");
-  return { listing: project.listing, content: project.content, brand: project.brandKit };
+  // What leaves the app is what shoppers read: unverified [CONFIRM] lines stay behind.
+  const listing = {
+    ...project.listing,
+    descriptionHtml: withoutConfirm(project.listing.descriptionHtml),
+  };
+  return { listing, content: project.content, brand: project.brandKit };
 }
 
 /** Make sure every active image has a processed file (runs the image step if needed). */
@@ -231,7 +236,7 @@ export async function runExportBundle(ctx: JobContext, rawOptions: unknown = ctx
     ...Object.entries(themeText).map(([name, data]) => ({ name: `theme/${name}`, data })),
     { name: "brand/brand-kit.json", data: json(brand) },
     { name: "brand/brand-guide.md", data: brandGuide(brand, storeName) },
-    { name: "legal/placeholders-to-fill.md", data: placeholdersDoc(content, listing) },
+    { name: "legal/placeholders-to-fill.md", data: placeholdersDoc(content, project.listing) },
     { name: "validation-report.json", data: json(report) },
   ];
   if (themeZipPath) entries.push({ name: path.basename(themeZipPath), path: themeZipPath });

@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { googleFontsHref } from "@/lib/brand/fonts";
+import { withoutConfirm } from "@/lib/listing/text";
 import { shopperReady } from "@/lib/content/structure";
 import { productPath, resolvePreviewRoute } from "@/lib/content/preview-routes";
 import { highlightPlaceholders } from "@/lib/listing/text";
@@ -594,7 +595,9 @@ function ProductPage({
         <PrimaryButton>Add to cart</PrimaryButton>
         <div
           className="prose-store prose-storefront text-sm"
-          dangerouslySetInnerHTML={{ __html: highlightPlaceholders(listing.descriptionHtml) }}
+          dangerouslySetInnerHTML={{
+            __html: highlightPlaceholders(withoutConfirm(listing.descriptionHtml)),
+          }}
         />
       </div>
     </main>
