@@ -25,6 +25,8 @@ const SECTION_8 = [
   "collections/collections.json",
   "navigation/menus.json",
   "theme/templates/index.json",
+  "theme/templates/product.json",
+  "theme/sections/storeforge-hero.liquid",
   "theme/config/settings_data.json",
   "theme/sections/header-group.json",
   "theme/sections/footer-group.json",
@@ -59,12 +61,16 @@ interface ProjectJson {
   preflight: { items: { id: string; status: string; detail: string }[] };
 }
 
-async function createProject(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByLabel("Project name").fill(name);
-  await page.getByRole("button", { name: "Create project" }).click();
+const projectId = async (page: Page) => {
   await page.waitForURL(/\/projects\/[0-9a-f-]{36}/);
   return page.url().match(/projects\/([0-9a-f-]{36})/)![1]!;
+};
+
+/** The longer route: an empty project that opens on Step 1 (photos, extra links, context). */
+async function createEmptyProject(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start with photos or more options instead" }).click();
+  return projectId(page);
 }
 
 async function project(request: APIRequestContext, id: string): Promise<ProjectJson> {
@@ -90,6 +96,12 @@ function checkZip(buf: Buffer, handle: string, format: "current" | "legacy" = "c
   const zip = new AdmZip(buf);
   const names = zip.getEntries().map((e) => e.entryName);
   for (const f of SECTION_8) expect(names, f).toContain(f);
+  // The whole theme as one file to upload in Shopify admin.
+  const themeZip = names.find((n) => /^[a-z0-9-]+-theme\.zip$/.test(n));
+  expect(themeZip, "theme zip").toBeTruthy();
+  const themeNames = new AdmZip(zip.readFile(themeZip!)!).getEntries().map((e) => e.entryName);
+  for (const f of ["layout/theme.liquid", "templates/product.json", "config/settings_data.json"])
+    expect(themeNames, f).toContain(f);
   for (const n of [1, 2, 3]) expect(names).toContain(`products/images/${handle}-${n}.webp`);
   const csv = zip.readAsText("products/products.csv");
   const check = validateProductCsv(csv, format);
@@ -112,11 +124,21 @@ test.describe.serial("fixture product to Shopify bundle", () => {
     page,
     request,
   }) => {
-    urlProjectId = await createProject(page, "E2E dripper (URL)");
-    await page.getByLabel("Primary product URL").fill(FIXTURE_URL);
-    await page.getByText("I have the right to use these images").click();
-    await page.getByRole("button", { name: "Save & generate my store" }).click();
+    // One form on the home page: paste the link, confirm rights, build.
+    await page.goto("/");
+    await page.getByRole("button", { name: "Build my store" }).click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Paste the full product link" }),
+    ).toBeVisible();
+    await page.getByLabel("Product link").fill(FIXTURE_URL);
+    await page.getByLabel(/I have the right to use this product/).click();
+    await page.getByRole("button", { name: "Build my store" }).click();
+    urlProjectId = await projectId(page);
+    await expect(page.getByRole("heading", { name: "Building your store" })).toBeVisible();
     await waitForJob(request, urlProjectId, "pipeline");
+    // The finished store opens by itself on the last step.
+    await expect(page).toHaveURL(/step=export/, { timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: "Pre-flight checklist" })).toBeVisible();
 
     const view = await project(request, urlProjectId);
     expect(view.project.listing).not.toBeNull();
@@ -165,7 +187,18 @@ test.describe.serial("fixture product to Shopify bundle", () => {
     await expect(
       page.getByText("doesn't verify supplier reliability, product safety, or regulatory"),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Build bundle" }).click();
+
+    // One short form fills the blanks every store has, in every page and policy at once.
+    const before = await project(request, urlProjectId);
+    expect(before.preflight.items.find((i) => i.id === "placeholders")!.status).toBe("fail");
+    await page.getByLabel("Support email").fill("help@fieldcoffee.example");
+    await page.getByRole("button", { name: /Use common terms/ }).click();
+    await page.getByRole("button", { name: "Save and fill in my store" }).click();
+    await expect
+      .poll(async () => JSON.stringify((await project(request, urlProjectId)).project.content))
+      .toContain("help@fieldcoffee.example");
+
+    await page.getByRole("button", { name: "Build my download" }).click();
     const download = page.getByRole("link", { name: "Download" }).first();
     await expect(download).toBeVisible({ timeout: 120_000 });
     await expect(page.getByText(/is ready to import/)).toBeVisible();
@@ -178,7 +211,7 @@ test.describe.serial("fixture product to Shopify bundle", () => {
     page,
     request,
   }) => {
-    const id = await createProject(page, "E2E dripper (photos)");
+    const id = await createEmptyProject(page);
     await page.locator('input[type="file"]').setInputFiles(PHOTOS);
     await expect(page.getByRole("button", { name: "Remove image 3" })).toBeVisible({
       timeout: 60_000,
@@ -238,14 +271,18 @@ test.describe.serial("fixture product to Shopify bundle", () => {
   test("works from the keyboard", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
-    // Tab reaches the project name field and Enter creates the project.
+    // Tab reaches the product link, Space ticks the rights box and Enter on the button starts the build.
+    const link = page.getByLabel("Product link");
     for (let i = 0; i < 15; i++) {
       await page.keyboard.press("Tab");
-      if (await page.getByLabel("Project name").evaluate((el) => el === document.activeElement))
-        break;
+      if (await link.evaluate((el) => el === document.activeElement)) break;
     }
-    await expect(page.getByLabel("Project name")).toBeFocused();
-    await page.keyboard.type("Keyboard store");
+    await expect(link).toBeFocused();
+    await page.keyboard.type(FIXTURE_URL);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Build my store" })).toBeFocused();
     await page.keyboard.press("Enter");
     await page.waitForURL(/\/projects\//);
 

@@ -8,7 +8,7 @@ import { hydrateExport } from "@/lib/db/exports";
 import { getProject, updateProject } from "@/lib/db/projects";
 import { UserFacingError } from "@/lib/errors";
 import { exportImageName, processedAssets, requireReady } from "@/lib/export/bundle";
-import { buildDawnTheme } from "@/lib/export/theme";
+import { buildDawnTheme, serializeTheme } from "@/lib/export/theme";
 import type { JobContext } from "@/lib/jobs/runner";
 import { log } from "@/lib/log";
 import { SHOPIFY_STEPS, ShopifyPushRequest, type ShopifyPushResult } from "@/lib/schemas";
@@ -23,15 +23,13 @@ export const ShopifyJobPayload = ShopifyPushRequest.extend({
 });
 export type ShopifyJobPayload = z.infer<typeof ShopifyJobPayload>;
 
-const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
-
 /** Job handler for "export_shopify": dry-run or live push, with per-step progress. */
 export async function runShopifyPush(ctx: JobContext) {
   const payload = ShopifyJobPayload.parse(ctx.payload);
-  const creds = credentialsForJob(ctx.projectId, payload.storeDomain);
+  const creds = await credentialsForJob(ctx.projectId, payload.storeDomain);
   if (!creds) {
     throw new UserFacingError(
-      `The Shopify session for ${payload.storeDomain} has ended (tokens are only kept in memory). Enter the access token again and retry.`,
+      `The Shopify session for ${payload.storeDomain} has ended (credentials are only kept in memory). Connect the store again and retry.`,
     );
   }
   try {
@@ -64,7 +62,7 @@ export async function runShopifyPush(ctx: JobContext) {
       }),
     );
     const theme = buildDawnTheme({ brand, content, listing });
-    const themeFiles = Object.fromEntries(Object.entries(theme).map(([k, v]) => [k, json(v)]));
+    const themeFiles = serializeTheme(theme);
 
     const previousRow = await prisma.exportRecord.findFirst({
       where: { projectId: ctx.projectId, type: "shopify", storeDomain: creds.domain },

@@ -21,8 +21,8 @@ export function nextSteps(path: "push" | "bundle", opts: { themePushed: boolean 
         admin: "pages",
       },
       {
-        title: "Choose your theme",
-        body: "Duplicate Dawn, paste the theme files from the bundle into the copy, preview it, then publish.",
+        title: "Upload your theme",
+        body: "Online Store → Themes → Add theme → Upload zip file, and choose the theme ZIP from the bundle. Preview it, then publish.",
         admin: "themes",
       },
     );
@@ -42,7 +42,7 @@ export function nextSteps(path: "push" | "bundle", opts: { themePushed: boolean 
         title: "Choose your theme",
         body: opts.themePushed
           ? "Preview the unpublished StoreForge theme in Online Store → Themes, then publish it."
-          : "Duplicate Dawn and apply the theme files from the ZIP bundle, or push again with the theme option.",
+          : "Download the bundle below, then upload its theme ZIP in Online Store → Themes → Add theme → Upload zip file. Preview it, then publish.",
         admin: "themes",
       },
     );

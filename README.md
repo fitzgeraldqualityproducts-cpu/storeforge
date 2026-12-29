@@ -53,9 +53,11 @@ Playwright's default location, point at it: `CHROMIUM_PATH=/path/to/chromium npm
 | `APP_BASE_URL`               | `http://localhost:3000`        | Public address of the app; used for public image links.                                                              |
 | `PUBLIC_IMAGE_BASE_URL`      | (none)                         | Where you host exported images yourself for "Public URL mode" CSVs.                                                  |
 | `SHOPIFY_STORE_DOMAIN`       | (none)                         | Optional default store for "Push to Shopify", e.g. `my-store.myshopify.com`.                                         |
-| `SHOPIFY_ADMIN_ACCESS_TOKEN` | (none)                         | Optional Admin API token for that store. You can instead enter one in the app for the current session only.          |
+| `SHOPIFY_CLIENT_ID`          | (none)                         | Optional Client ID of your Dev Dashboard app for that store. StoreForge fetches and renews the 24-hour token itself. |
+| `SHOPIFY_CLIENT_SECRET`      | (none)                         | Client secret that goes with it. You can instead enter both in the app for the current session only.                 |
+| `SHOPIFY_ADMIN_ACCESS_TOKEN` | (none)                         | Optional `shpat_` token from an older custom app, used when no Client ID and secret are set.                         |
 | `SHOPIFY_API_VERSION`        | `2026-10`                      | Admin GraphQL API version.                                                                                           |
-| `SHOPIFY_THEME_SOURCE_URL`   | Dawn v16.0.0 archive on GitHub | ZIP used when the push creates a new unpublished Dawn theme.                                                         |
+| `SHOPIFY_THEME_SOURCE_URL`   | Dawn v16.0.0 archive on GitHub | Dawn ZIP that the ready-to-upload theme (and the optional API theme install) is built on.                            |
 | `SESSION_SECRET`             | random per process             | 32+ characters; encrypts the session-only Shopify token cookie. Unset means tokens are forgotten on restart.         |
 | `APP_PASSWORD`               | (none)                         | When set, the browser asks for this password (any username) before opening the app. Set it on any public deploy.     |
 | `REMOVE_BG_PROVIDER`         | `none`                         | `removebg` or `photoroom` for optional background removal.                                                           |
@@ -95,9 +97,15 @@ without extra setup. Any Docker host works the same way: mount persistent storag
 
 ## How it works
 
-The wizard has seven steps: **Input → Product analysis → Brand kit → Product listing → Images →
-Store content → Export**. Each step runs as a background job with live progress over
-Server-Sent Events, and "Generate everything" runs them all in order.
+The short route is three actions: paste a product link on the home page and press **Build my
+store**, answer one short form of store details (support email, shipping and return terms) when
+the finished store opens, then **Push to Shopify** or download the bundle.
+
+Behind that sit seven steps you can open and edit at any time: **Input → Product analysis →
+Brand kit → Product listing → Images → Store content → Export**. Each step runs as a background
+job with live progress over Server-Sent Events, and the build runs them all in order. "Start
+with photos or more options instead" on the home page opens Step 1 for photo uploads, reference
+links and extra context.
 
 ```mermaid
 flowchart LR
@@ -144,37 +152,53 @@ flowchart LR
 ### ZIP bundle
 
 The export step builds a ZIP with the product CSV (Shopify's current column names, or the
-classic ones), images, image mapping, pages and policies as HTML, collections, menus, Dawn theme
-JSON, brand kit, a placeholders list, a validation report and `README-IMPORT-STEPS.md`, which walks
-through the import click by click.
+classic ones), images, image mapping, pages and policies as HTML, collections, menus, brand kit,
+a placeholders list, a validation report and `README-IMPORT-STEPS.md`, which walks through the
+import click by click.
+
+It also holds **`<store>-theme.zip`: the complete theme as one file**. Upload it under **Online
+Store → Themes → Add theme → Upload zip file** and the store has your colours, fonts, logo,
+homepage and product page. It is Dawn with StoreForge's files laid over it: a homepage ordered
+for selling (hero with the product photo, trust badges, benefits, featured product, FAQ,
+newsletter), a product page template (trust icons under the buy button, shipping and returns
+tabs, benefits, FAQ, related products) and a small hero section that shows the product's own
+photo. The same files are in `theme/` if you would rather paste them into a theme you have.
 
 ### Push to Shopify (Admin API)
 
 The push creates the product as a **draft** (with images, variants and inventory), smart
-collections, hidden pages, store policies and menus, and optionally writes the theme files to an
-**unpublished** theme. Run a dry run first: it checks the connection and lists every operation,
-and the push itself asks you to confirm the store. Re-pushing updates what it created before
-instead of duplicating it. A failed step can be retried on its own.
+collections, hidden pages, store policies and menus. One button checks everything with a dry run
+(read-only), shows the plan and asks you to confirm the store. Re-pushing updates what it
+created before instead of duplicating it. A failed step can be retried on its own.
 
-#### Create a custom app and get an Admin API access token
+**The theme is uploaded by hand, not pushed.** Shopify only lets apps it has approved create
+themes or write theme files (`themeCreate` and `themeFilesUpsert` need an exemption on top of
+`write_themes`), so after a push, download the bundle and upload its theme ZIP. The API route is
+still there under "Advanced" for apps that have the exemption.
 
-1. In your Shopify admin, open **Settings → Apps and sales channels → Develop apps**. If asked,
-   click **Allow custom app development**.
-2. Click **Create an app**, name it (e.g. "StoreForge") and choose yourself as the developer.
-3. Open **Configuration → Admin API integration → Configure** and select these scopes:
-   `write_products, read_products, write_files, read_files, write_content, read_content,
-write_online_store_navigation, read_online_store_navigation, write_themes, read_themes,
-write_inventory`. To write **Settings → Policies** directly, also select
-   `read_legal_policies, write_legal_policies`; without them, policies are created as hidden
-   pages instead.
-4. Save, then open **API credentials → Install app**.
-5. Under **Admin API access token**, click **Reveal token once** and copy it (it starts with
-   `shpat_`).
-6. In StoreForge's export step, enter your `*.myshopify.com` address and the token (kept for
-   this browser session only), or set `SHOPIFY_STORE_DOMAIN` and `SHOPIFY_ADMIN_ACCESS_TOKEN`.
+#### Connect your store (Dev Dashboard app)
 
-Tokens are never written to disk in plain text or logged: a token typed into the app lives in
-an AES-256-GCM encrypted, httpOnly cookie and in server memory while a push runs.
+Shopify no longer lets you create custom apps with a permanent token inside the store admin. New
+apps are made in the Dev Dashboard and sign in with a Client ID and secret:
+
+1. Open the [Dev Dashboard](https://dev.shopify.com/dashboard) and click **Create app**. Name it
+   (e.g. "StoreForge").
+2. Under **Versions**, paste these into **Access scopes** and release the version:
+   `read_products, write_products, read_files, write_files, read_content, write_content,
+read_online_store_navigation, write_online_store_navigation, read_themes, write_themes,
+write_inventory, read_legal_policies, write_legal_policies`. Without the two policy scopes,
+   policies are created as hidden pages instead.
+3. On the app's home page click **Install app** and pick your store. The app and the store must
+   belong to the same Shopify organization.
+4. Open **Settings** and copy the **Client ID** and **Client secret**.
+5. In StoreForge's export step, enter your `*.myshopify.com` address, the Client ID and the
+   secret (kept for this browser session only), or set `SHOPIFY_STORE_DOMAIN`,
+   `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET`.
+
+StoreForge exchanges them for a 24-hour access token (the client credentials grant) and renews
+it when needed. If you still have an older custom app with a `shpat_` token, the connect form
+accepts that too. Secrets and tokens are never written to disk in plain text or logged: what you
+type lives in an AES-256-GCM encrypted, httpOnly cookie and in server memory while a push runs.
 
 ## Known limitations
 
@@ -187,8 +211,12 @@ an AES-256-GCM encrypted, httpOnly cookie and in server memory while a push runs
   `SHOPIFY_API_VERSION` and re-run the tests when you move.
 - **The push was tested against a mock of the Admin API**, not a live store. Mutation names and
   input shapes were checked against Shopify's published schema.
-- **New Dawn theme from GitHub:** creating a theme from Dawn's GitHub archive depends on Shopify
-  accepting that ZIP layout. If it fails, duplicate Dawn in your admin and pick that copy.
+- **The Dev Dashboard sign-in** follows Shopify's documented client credentials grant and is
+  tested against a mock; it hasn't been run against a live store either.
+- **Theme ZIP:** building it downloads Dawn (about 1 MB) from GitHub once and caches it. If the
+  server can't reach GitHub the bundle still builds, with a warning and the loose theme files.
+  Image settings can't be set from theme files, so the hero shows the product's main photo and
+  richer imagery is added in the theme editor.
 - **Public URL mode on localhost** can't work: Shopify must reach the image URLs. Deploy the app,
   use a tunnel, set `PUBLIC_IMAGE_BASE_URL`, upload images after import, or push directly.
 - **Smart collections** pick up the product only if its tags or type match their rules; the push

@@ -111,7 +111,7 @@ export async function deleteProject(id: string) {
 export interface ProjectUpdate {
   name?: string;
   status?: ProjectStatus;
-  inputs?: ProjectInputs;
+  inputs?: z.input<typeof ProjectInputs>;
   rightsAck?: RightsAck;
   extractions?: SourceExtraction[];
   analysis?: ProductAnalysis | null;
@@ -148,7 +148,7 @@ export async function updateProject(id: string, u: ProjectUpdate): Promise<Proje
     const data: Record<string, unknown> = { steps: JSON.stringify(steps) };
     if (u.name !== undefined) data.name = u.name;
     if (u.status !== undefined) data.status = u.status;
-    if (u.inputs !== undefined) data.inputs = JSON.stringify(u.inputs);
+    if (u.inputs !== undefined) data.inputs = JSON.stringify(ProjectInputs.parse(u.inputs));
     if (u.rightsAck !== undefined) data.rightsAck = JSON.stringify(u.rightsAck);
     if (u.extractions !== undefined) data.extractions = JSON.stringify(u.extractions);
     if (u.analysis !== undefined) data.analysis = js(u.analysis);

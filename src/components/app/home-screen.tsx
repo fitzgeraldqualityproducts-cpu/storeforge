@@ -6,7 +6,6 @@ import {
   LinkIcon,
   Loader2Icon,
   PackageCheckIcon,
-  PlusIcon,
   SparklesIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -18,6 +17,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -39,20 +39,36 @@ interface ProjectRow {
 
 export function HomeScreen({ capabilities }: { capabilities: PublicCapabilities }) {
   const router = useRouter();
-  const [name, setName] = useState("");
+  const [url, setUrl] = useState("");
+  const [rights, setRights] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const projects = useQuery({
     queryKey: ["projects"],
     queryFn: () => api<{ projects: ProjectRow[] }>("/api/projects"),
   });
   const create = useMutation({
-    mutationFn: () =>
-      api<{ project: { id: string } }>("/api/projects", {
+    mutationFn: (body: { url?: string; rightsAccepted?: boolean }) =>
+      api<{ project: { id: string }; job: { id: string } | null }>("/api/projects", {
         method: "POST",
-        json: { name: name.trim() || "Untitled store" },
+        json: body,
       }),
     onSuccess: (d) => router.push(`/projects/${d.project.id}`),
     onError: (e) => toast.error(describeError(e)),
   });
+  const build = () => {
+    const link = url.trim();
+    let ok = false;
+    try {
+      ok = ["http:", "https:"].includes(new URL(link).protocol);
+    } catch {
+      ok = false;
+    }
+    if (!ok) return setProblem("Paste the full product link, starting with https://");
+    if (!rights)
+      return setProblem("Confirm you have the right to use this product's images and details.");
+    setProblem(null);
+    create.mutate({ url: link, rightsAccepted: true });
+  };
   const remove = useMutation({
     mutationFn: (id: string) => api(`/api/projects/${id}`, { method: "DELETE" }),
     onSuccess: () => {
@@ -87,9 +103,8 @@ export function HomeScreen({ capabilities }: { capabilities: PublicCapabilities 
               <span className="text-muted-foreground">Ship the store.</span>
             </h1>
             <p className="mt-5 max-w-xl text-lg text-muted-foreground">
-              {APP_TAGLINE} Paste a supplier link or drop in photos. {APP_NAME} drafts the brand,
-              listing, images, pages and theme settings, and you review every word before it goes
-              anywhere.
+              {APP_TAGLINE} Paste a product link. {APP_NAME} builds the brand, listing, images,
+              pages and a ready-to-upload theme, and you review every word before it goes anywhere.
             </p>
             <ul className="mt-6 grid gap-2 text-sm text-muted-foreground sm:grid-cols-3">
               <li className="flex items-center gap-2">
@@ -105,32 +120,63 @@ export function HomeScreen({ capabilities }: { capabilities: PublicCapabilities 
           </div>
           <Card className="animate-fade-up self-start p-6 [animation-delay:80ms]">
             <form
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault();
-                create.mutate();
+                build();
               }}
               className="grid gap-4"
             >
               <div>
-                <h2 className="text-lg font-semibold">Start a new store</h2>
+                <h2 className="text-lg font-semibold">Build a store from a product</h2>
                 <p className="text-sm text-muted-foreground">
-                  Name it anything; you&apos;ll pick a real brand name later.
+                  Paste a product link. You get a brand, listing, pages and theme to review in about
+                  a minute.
                 </p>
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="project-name">Project name</Label>
+                <Label htmlFor="product-url">Product link</Label>
                 <Input
-                  id="project-name"
-                  value={name}
-                  maxLength={120}
-                  placeholder="e.g. Ceramic pour-over set"
-                  onChange={(e) => setName(e.target.value)}
+                  id="product-url"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  value={url}
+                  maxLength={2000}
+                  placeholder="https://supplier.example.com/products/…"
+                  aria-invalid={problem ? true : undefined}
+                  aria-describedby={problem ? "quick-start-problem" : undefined}
+                  onChange={(e) => setUrl(e.target.value)}
                 />
               </div>
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  id="quick-rights"
+                  checked={rights}
+                  onCheckedChange={(v) => setRights(v === true)}
+                  className="mt-0.5"
+                />
+                <label htmlFor="quick-rights" className="text-sm">
+                  I have the right to use this product&apos;s images and information.
+                </label>
+              </div>
+              {problem ? (
+                <p id="quick-start-problem" role="alert" className="text-sm text-destructive">
+                  {problem}
+                </p>
+              ) : null}
               <Button type="submit" variant="ember" size="lg" disabled={create.isPending}>
-                {create.isPending ? <Loader2Icon className="animate-spin" /> : <PlusIcon />}
-                Create project
+                {create.isPending ? <Loader2Icon className="animate-spin" /> : <SparklesIcon />}
+                Build my store
               </Button>
+              <button
+                type="button"
+                className="justify-self-start text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                disabled={create.isPending}
+                onClick={() => create.mutate({})}
+              >
+                Start with photos or more options instead
+              </button>
             </form>
             {!capabilities.aiConfigured && (
               <Alert variant="warning" className="mt-5">
@@ -213,7 +259,7 @@ export function HomeScreen({ capabilities }: { capabilities: PublicCapabilities 
             </ul>
           ) : (
             <Card className="items-center p-10 text-center text-sm text-muted-foreground">
-              No projects yet. Create one above to get started.
+              No stores yet. Paste a product link above to build your first one.
             </Card>
           )}
         </section>

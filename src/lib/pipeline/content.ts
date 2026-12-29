@@ -9,6 +9,7 @@ import {
   REQUIRED_PAGES,
   SOCIAL_PROOF_NOTE,
 } from "@/lib/content/structure";
+import { applyStoreDetails } from "@/lib/content/store-details";
 import { getProject, updateProject, type ProjectRecord } from "@/lib/db/projects";
 import { UserFacingError } from "@/lib/errors";
 import { sanitizePageHtml } from "@/lib/html/sanitize";
@@ -53,7 +54,7 @@ export function assembleContent(project: ProjectRecord, out: ContentOutput): Sto
   const sections = out.homepageSections.map((s): HomepageSection =>
     s.type === "social_proof" ? { ...s, placeholderNote: SOCIAL_PROOF_NOTE } : s,
   );
-  return finalizeContent(project, {
+  const content = finalizeContent(project, {
     announcementBar: out.announcementBar,
     homepageSections: sections,
     pages: out.pages.map((p) => {
@@ -73,6 +74,18 @@ export function assembleContent(project: ProjectRecord, out: ContentOutput): Sto
       checkoutNotes: out.checkoutNotes,
     },
     placeholdersAcknowledged: false,
+  });
+  // Details the merchant already saved go straight in, so a rewrite never brings back blanks.
+  return withStoreDetails(project, content);
+}
+
+export const todayLong = () =>
+  new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
+export function withStoreDetails(project: ProjectRecord, content: StoreContent): StoreContent {
+  return applyStoreDetails(content, project.inputs.store, {
+    currency: project.inputs.context.currency,
+    today: todayLong(),
   });
 }
 

@@ -20,13 +20,17 @@ export const FAQ_MAX = 10;
 export const SOCIAL_PROOF_NOTE =
   "Add real customer reviews here once you have them. Don't use reviews you didn't receive.";
 
+/**
+ * Homepage order: the promise, proof it's safe to buy, why it's good, the buy box, then answers.
+ * Shipping and returns sit directly under the hero because they're the first hesitation.
+ */
 export const SECTION_ORDER: HomepageSection["type"][] = [
   "hero",
-  "featured_product",
+  "trust_badges",
   "benefits",
+  "featured_product",
   "social_proof",
   "faq",
-  "trust_badges",
   "newsletter",
 ];
 

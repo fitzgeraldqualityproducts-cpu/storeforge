@@ -1,6 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { writeMiniDawn } from "./tests/support/mini-dawn";
 
 /**
  * End-to-end run: the fixture product site on 127.0.0.1:4555 and a production build of the app
@@ -9,6 +10,8 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const PORT = 3210;
 const E2E_DIR = path.join(os.tmpdir(), "storeforge-e2e");
+// Kept outside E2E_DIR, which the server command wipes on start.
+const THEME_SOURCE = writeMiniDawn(path.join(os.tmpdir(), "storeforge-e2e-theme"));
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -44,6 +47,9 @@ export default defineConfig({
         APP_BASE_URL: `http://localhost:${PORT}`,
         SHOPIFY_STORE_DOMAIN: "",
         SHOPIFY_ADMIN_ACCESS_TOKEN: "",
+        SHOPIFY_CLIENT_ID: "",
+        SHOPIFY_CLIENT_SECRET: "",
+        SHOPIFY_THEME_SOURCE_URL: THEME_SOURCE,
         STOREFORGE_QUIET: "1",
       },
     },

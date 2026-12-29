@@ -134,7 +134,7 @@ function httpProblem(status: number, domain: string): ShopifyError | null {
   switch (status) {
     case 401:
       return new ShopifyError(
-        `Shopify rejected the access token for ${domain}. Check you copied the Admin API access token (it starts with "shpat_") and that the app is installed.`,
+        `Shopify rejected the credentials for ${domain}. Connect the store again, and check the app is still installed on it.`,
         "UNAUTHORIZED",
       );
     case 402:
@@ -144,7 +144,7 @@ function httpProblem(status: number, domain: string): ShopifyError | null {
       );
     case 403:
       return new ShopifyError(
-        `The access token for ${domain} is missing a permission this step needs. Add the scopes listed in StoreForge to the custom app, reinstall it, and use the new token.`,
+        `The app on ${domain} is missing a permission this step needs. Add the scopes listed in StoreForge to a new version of the app, approve the update in the store, and connect again.`,
         "FORBIDDEN",
       );
     case 404:
@@ -236,7 +236,7 @@ export function createAdminClient(opts: ClientOptions): AdminClient {
       const access = body.errors.find((e) => e.extensions?.code === "ACCESS_DENIED");
       if (access) {
         throw new ShopifyError(
-          `Missing permission: ${access.message} Add the scopes listed in StoreForge to the custom app and use the new token.`,
+          `Missing permission: ${access.message} Add the scopes listed in StoreForge to a new version of the app, approve the update in the store, and connect again.`,
           "ACCESS_DENIED",
         );
       }

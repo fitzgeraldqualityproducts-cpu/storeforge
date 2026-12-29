@@ -16,6 +16,8 @@ export interface ReadmeInput {
   imageCount: number;
   publicImages: { baseUrl: string; expiresAt: string | null; isLocal: boolean } | null;
   hasLogo: boolean;
+  /** The ready-to-upload theme in the bundle, or null when it couldn't be built. */
+  themeZipName?: string | null;
 }
 
 export function importReadme(i: ReadmeInput): string {
@@ -38,17 +40,6 @@ export function importReadme(i: ReadmeInput): string {
 - Unzip this bundle somewhere you can find it.
 - Everything here is a **draft**: the product imports with status **Draft**, so nothing is visible to customers until you make it Active.
 - Policies and terms are starting templates, **not legal advice**. Have a qualified lawyer review them before you publish.
-`,
-  );
-
-  step(
-    "Add the Dawn theme",
-    `
-The theme files in \`theme/\` are for **Dawn** (Shopify's free default theme), checked against Dawn ${DAWN_VERSION}.
-
-1. Go to **Online Store → Themes**.
-2. If Dawn isn't installed, open **Theme library → Add theme → Dawn**.
-3. On the Dawn theme, open the **…** menu and choose **Duplicate**. You'll edit the copy, never your live theme.
 `,
   );
 
@@ -129,22 +120,39 @@ Create the pages and collections first so you can pick them as links. \`navigati
 `,
   );
 
-  step(
-    "Apply the theme files",
-    `
-On your **Dawn copy**: **…** menu → **Edit code**. For each file, open it in the editor, replace everything with the file from this bundle, and save:
+  const customize = `Then click **Customize** on it:
+${i.hasLogo ? "- **Theme settings → Logo**: upload `theme/assets/logo.png` (or the SVG).\n" : ""}- The homepage hero and the **Featured product** section show **${listing.title}** and its main photo automatically once the product is imported. If the product imported with a different handle, pick it in those two sections.
+- **Reviews**: there's deliberately no reviews section. When you have real reviews, add a reviews app and its block. Never add reviews you didn't receive.
+${fontNotes.length ? `\n**Fonts**\n${fontNotes.join("\n")}\n` : ""}
+Preview the theme, then **Publish** it when you're happy.`;
 
-- \`theme/templates/index.json\` → **Templates › index.json** (homepage sections)
+  step(
+    "Add your theme",
+    i.themeZipName
+      ? `
+\`${i.themeZipName}\` in this bundle is a complete theme: Dawn ${DAWN_VERSION} (Shopify's free theme) with your colours, fonts, homepage, product page, announcement bar and menus already set up.
+
+1. Go to **Online Store → Themes**.
+2. Click **Add theme → Upload zip file** and choose \`${i.themeZipName}\`.
+3. It appears under **Theme library** as an unpublished theme. Your live theme isn't touched.
+
+${customize}
+`
+      : `
+The theme files in \`theme/\` are for **Dawn** (Shopify's free default theme), checked against Dawn ${DAWN_VERSION}.
+
+1. Go to **Online Store → Themes**. If Dawn isn't installed, open **Theme library → Add theme → Dawn**.
+2. On the Dawn theme, open the **…** menu and choose **Duplicate**. You'll edit the copy, never your live theme.
+3. On the copy: **…** menu → **Edit code**. For each file below, open it in the editor (or use **Add a new section** / **Add a new template** when it doesn't exist yet), replace everything with the file from this bundle, and save:
+
+- \`theme/sections/storeforge-hero.liquid\` → **Sections › storeforge-hero.liquid** (new section; add it first)
+- \`theme/templates/index.json\` → **Templates › index.json** (homepage)
+- \`theme/templates/product.json\` → **Templates › product.json** (product page)
 - \`theme/config/settings_data.json\` → **Config › settings_data.json** (colours, fonts, social links)
 - \`theme/sections/header-group.json\` → **Sections › header-group.json** (announcement bar, header menu)
 - \`theme/sections/footer-group.json\` → **Sections › footer-group.json** (footer menu, newsletter)
 
-Then open **Customize**:
-${i.hasLogo ? "- **Theme settings → Logo**: upload `theme/assets/logo.png` (or the SVG).\n" : ""}- **Image banner** section: choose a hero image (upload one of your product photos).
-- **Featured product** section: check it shows **${listing.title}** (pick it if the product imported with a different handle).
-- **Reviews**: there's deliberately no reviews section. When you have real reviews, add a reviews app and its block. Never add reviews you didn't receive.
-${fontNotes.length ? `\n**Fonts**\n${fontNotes.join("\n")}\n` : ""}
-Preview the copy, then **Publish** it when you're happy.
+${customize}
 `,
   );
 

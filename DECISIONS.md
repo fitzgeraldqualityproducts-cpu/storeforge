@@ -145,7 +145,7 @@ of each section.
   mode with a throwaway database and data folder in the OS temp directory. A dev server with its
   data inside the project kept full-reloading the page whenever the watcher saw SQLite writes,
   and a production build is also what merchants run.
-- **What it covers**: the fixture URL goes through the real UI ("Save & generate my store") to a
+- **What it covers**: the fixture URL goes through the real UI (the home page's "Build my store") to a
   downloaded ZIP with every Section 8 file, a CSV that re-validates and valid Dawn JSON; three
   photos and no URL give a store with `[CONFIRM]` markers; every step at 375/768/1440 px with no
   sideways scroll; and keyboard-only project creation and step navigation.
@@ -156,3 +156,37 @@ of each section.
   photos-only project, builds both bundles, and scans the listing, brand kit, content and every
   text file in the ZIPs with the guardrail checker. The "#1" claim pattern no longer matches
   Markdown headings like `## 1. Import the product`.
+
+## Fewer steps, Dev Dashboard sign-in and an uploadable theme (2026-12-29)
+
+- **Connect with a Client ID and secret.** Shopify stopped letting merchants create custom apps
+  with a permanent `shpat_` token in the store admin; new apps come from the Dev Dashboard and
+  use the client credentials grant (`POST /admin/oauth/access_token`, 24-hour token). The
+  connect form asks for those, `src/lib/shopify/oauth.ts` does the exchange, the sealed cookie
+  never outlives the token, and env-configured credentials renew themselves in memory. Old
+  `shpat_` tokens still work.
+- **The theme ships as a ZIP to upload.** `themeCreate` and `themeFilesUpsert` need an exemption
+  from Shopify on top of `write_themes`, so the API theme step fails for ordinary merchants. The
+  bundle now contains `<store>-theme.zip` (Dawn with our files laid over it, built by
+  `src/lib/export/theme-zip.ts`), which Shopify's "Upload zip file" accepts. The API route moved
+  behind "Advanced" and is off by default; its failure message points at the ZIP.
+- **Product page template and a hero that shows the product.** `templates/product.json` adds
+  trust icons under the buy button, shipping and returns tabs from the FAQ, benefits, FAQ and
+  related products. `image_picker` settings can't be set from theme files, so Dawn's image
+  banner exported as an empty grey box; `sections/storeforge-hero.liquid` takes a product
+  setting and shows its featured photo instead. The generated theme passes Shopify's Theme
+  Check over real Dawn 16.0.0 with no offenses in our files.
+- **Homepage order for selling:** hero, trust badges, benefits, featured product, brand story,
+  FAQ, newsletter. Prompts ask for outcome-led headlines, benefit-first bullets and
+  objection-handling FAQs, still under the same honesty guardrails.
+- **Store details once.** The 28 or so `[PLACEHOLDERS]` across pages and policies mostly repeat
+  ten facts. One form on the export step (`StoreDetails` in the project inputs) fills them
+  everywhere, survives regeneration, and is passed to the model as confirmed facts. "Use common
+  terms" offers 1–2 day processing, 5–8 day delivery and 30-day returns as an explicit choice,
+  never a silent default.
+- **Build from the home page.** `POST /api/projects` accepts a link plus the rights confirmation
+  and starts the pipeline; the wizard shows one progress panel and opens the export step when
+  the build ends. Project names default to "Store from <host>". The push is one button: it runs
+  the dry run itself and then asks for confirmation.
+- **The app's default model is unchanged** (`ANTHROPIC_MODEL`), because a more capable model
+  costs more per store; set the variable to change it.
