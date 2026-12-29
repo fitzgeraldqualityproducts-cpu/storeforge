@@ -19,7 +19,9 @@ import { runExportBundle } from "@/lib/export/bundle";
 import { runContent } from "@/lib/pipeline/content";
 import { runListing } from "@/lib/pipeline/listing";
 import { fromDataRelative } from "@/lib/security/paths";
-import type { ProductListing } from "@/lib/schemas";
+import { applyStoreDetails } from "@/lib/content/store-details";
+import { faqItems, shopperReady } from "@/lib/content/structure";
+import { StoreDetails, type ProductListing } from "@/lib/schemas";
 import { dripperProject } from "../support/dripper";
 
 const ctxFor = (projectId: string, payload: Record<string, unknown> = {}): JobContext => ({
@@ -264,11 +266,44 @@ describe("Dawn theme files", () => {
     const p = await dripperProject("Theme");
     await runContent(ctxFor(p.id));
     const project = await getProject(p.id);
-    const theme = buildDawnTheme({
-      brand: project.brandKit!,
-      content: project.content!,
-      listing: project.listing,
-    });
+    // Before the store details are filled in, nothing with a blank reaches the storefront.
+    const unfilled = serializeTheme(
+      buildDawnTheme({
+        brand: project.brandKit!,
+        content: project.content!,
+        listing: project.listing,
+      }),
+    );
+    expect(validateDawnTheme(unfilled)).toEqual({ ok: true, issues: [] });
+    for (const file of [
+      "templates/index.json",
+      "templates/product.json",
+      "sections/header-group.json",
+    ])
+      expect(unfilled[file], file).not.toMatch(/\[[A-Z][A-Z ]+\]/);
+    const header = JSON.parse(unfilled["sections/header-group.json"]!) as {
+      sections: Record<string, { type: string; block_order: string[] }>;
+    };
+    expect(
+      Object.values(header.sections).find((x) => x.type === "announcement-bar")!.block_order,
+    ).toEqual([]);
+
+    const content = applyStoreDetails(
+      project.content!,
+      StoreDetails.parse({
+        supportEmail: "help@fieldcoffee.example",
+        businessName: "Field Coffee LLC",
+        businessAddress: "1 Main St, Austin, TX",
+        shippingOrigin: "Austin, USA",
+        processingTime: "1–2 business days",
+        deliveryTime: "5–8 business days",
+        returnWindowDays: "30",
+        freeShippingOver: "50",
+        jurisdiction: "Texas, United States",
+      }),
+      { currency: "USD", today: "29 December 2026" },
+    );
+    const theme = buildDawnTheme({ brand: project.brandKit!, content, listing: project.listing });
     const text = serializeTheme(theme);
     expect(validateDawnTheme(text)).toEqual({ ok: true, issues: [] });
 
@@ -306,7 +341,11 @@ describe("Dawn theme files", () => {
     expect(main.blocks!.trust!.settings.icon_1).toBe("truck");
     expect(main.blocks!.returns!.settings.content).toMatch(/^<p>.*return/i);
     expect(index.sections.featured_product!.settings.product).toBe(project.listing!.handle);
-    expect(Object.keys(index.sections.faq!.blocks!)).toHaveLength(10);
+    // Questions whose answers still have a blank stay off the storefront until they're filled.
+    const answered = faqItems(shopperReady(content)).length;
+    expect(answered).toBeGreaterThanOrEqual(6);
+    expect(Object.keys(index.sections.faq!.blocks!)).toHaveLength(answered);
+    expect(JSON.stringify(index)).not.toMatch(/\[[A-Z][A-Z ]+\]/);
     // No fabricated social proof anywhere in the theme.
     expect(JSON.stringify(theme)).not.toMatch(/review/i);
     const current = theme["config/settings_data.json"].current;

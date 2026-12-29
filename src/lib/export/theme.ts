@@ -1,3 +1,4 @@
+import { shopperReady } from "@/lib/content/structure";
 import { contrastRatio } from "@/lib/brand/contrast";
 import { themeHandle } from "@/lib/brand/fonts";
 import type {
@@ -197,7 +198,8 @@ const TRUST_ICON: Record<string, string> = {
  * (where shoppers hesitate), then the benefits and the full FAQ so nobody has to leave the
  * page to get an answer.
  */
-export function buildProductTemplate(content: StoreContent): TemplateJson {
+export function buildProductTemplate(raw: StoreContent): TemplateJson {
+  const content = shopperReady(raw);
   const find = <T extends HomepageSection["type"]>(type: T) =>
     content.homepageSections.find((s): s is Section<T> => s.type === type);
   const trust = find("trust_badges");
@@ -320,7 +322,9 @@ export function buildDawnTheme(input: {
   content: StoreContent;
   listing: ProductListing | null;
 }): DawnTheme {
-  const { brand, content, listing } = input;
+  const { brand, listing } = input;
+  // Shoppers never see an unfilled [PLACEHOLDER] on the storefront.
+  const content = shopperReady(input.content);
   const productHandle = listing?.handle ?? null;
   const productLink = productHandle
     ? `shopify://products/${productHandle}`

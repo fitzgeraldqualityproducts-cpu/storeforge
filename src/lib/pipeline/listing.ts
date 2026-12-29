@@ -8,7 +8,7 @@ import { getProject, updateProject, type ProjectRecord } from "@/lib/db/projects
 import { UserFacingError } from "@/lib/errors";
 import type { JobContext } from "@/lib/jobs/runner";
 import { refreshListingMeta } from "@/lib/listing/meta";
-import { suggestPrice } from "@/lib/listing/pricing";
+import { isSupplierSite, suggestPrice } from "@/lib/listing/pricing";
 import {
   joinSections,
   overlapScore,
@@ -55,7 +55,18 @@ export function marketPrice(project: ProjectRecord): { price: number; source: st
     };
   }
   const primary = same(0);
-  return primary != null ? { price: primary, source: "price on the source page" } : null;
+  // A supplier's price is the merchant's cost, never a retail reference.
+  if (primary != null && isSupplierSite(project.extractions[0]?.sourceDomain)) return null;
+  return primary != null ? { price: primary, source: SOURCE_PAGE } : null;
+}
+const SOURCE_PAGE = "price on the source page";
+
+/** The price on a supplier's page, in the store's currency: what one unit costs the merchant. */
+export function supplierCost(project: ProjectRecord): { cost: number; source: string } | null {
+  const first = project.extractions[0];
+  if (!first?.price || !isSupplierSite(first.sourceDomain)) return null;
+  if (first.price.currency.toUpperCase() !== project.inputs.context.currency) return null;
+  return first.price.amount > 0 ? { cost: first.price.amount, source: first.sourceDomain } : null;
 }
 
 /** Pricing from the merchant's inputs (edited values in the listing step win over Step 1). */
@@ -64,14 +75,23 @@ export function pricingFor(project: ProjectRecord): PricingSuggestion {
   const meta = project.listingMeta;
   const prev = meta?.pricing;
   const market = marketPrice(project);
+  const supplier = supplierCost(project);
+  const typedCost = prev ? prev.unitCost : c.unitCost;
+  const unitCost = typedCost ?? supplier?.cost ?? null;
+  // An earlier build may have saved the supplier's price as the market reference: drop it.
+  const staleRef =
+    supplier != null &&
+    prev?.competitorPrice === supplier.cost &&
+    prev.competitorSource === SOURCE_PAGE;
+  const prevRef = staleRef ? null : (prev?.competitorPrice ?? null);
   return suggestPrice({
     currency: c.currency,
-    unitCost: prev ? prev.unitCost : c.unitCost,
+    unitCost,
+    costSource: supplier && unitCost === supplier.cost ? supplier.source : undefined,
     targetMarginPct: prev ? prev.targetMarginPct : c.targetMarginPct,
     targetPrice: prev ? prev.targetPrice : c.targetPrice,
-    competitorPrice: prev?.competitorPrice ?? market?.price ?? null,
-    competitorSource:
-      prev?.competitorPrice != null ? prev.competitorSource : (market?.source ?? ""),
+    competitorPrice: prevRef ?? market?.price ?? null,
+    competitorSource: prevRef != null ? (prev?.competitorSource ?? "") : (market?.source ?? ""),
     compareAtEnabled: meta?.compareAtEnabled ?? false,
     regularPrice: prev?.regularPrice ?? null,
   });

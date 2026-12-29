@@ -1,10 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetEnvCache } from "@/lib/config";
 import { listAssets } from "@/lib/db/assets";
-import { createProject, getProject } from "@/lib/db/projects";
+import { createProject, getProject, updateProject } from "@/lib/db/projects";
 import { findViolationsDeep } from "@/lib/guardrails";
 import type { JobContext } from "@/lib/jobs/runner";
-import { COMPARE_AT_WARNING, charmRound, suggestPrice } from "@/lib/listing/pricing";
+import {
+  COMPARE_AT_WARNING,
+  charmRound,
+  isSupplierSite,
+  suggestPrice,
+} from "@/lib/listing/pricing";
+import { pricingFor, supplierCost } from "@/lib/pipeline/listing";
+import { runPreflight } from "@/lib/export/preflight";
+import { shopperReady } from "@/lib/content/structure";
+import { runContent } from "@/lib/pipeline/content";
 import {
   jaccard,
   overlapScore,
@@ -106,6 +115,105 @@ describe("similarity", () => {
 });
 
 describe("pricing assistant", () => {
+  it("treats a supplier's price as the cost, never as the selling price", async () => {
+    expect(isSupplierSite("alibaba.com")).toBe(true);
+    expect(isSupplierSite("m.aliexpress.com")).toBe(true);
+    expect(isSupplierSite("shop.example")).toBe(false);
+    expect(isSupplierSite("notalibaba.com")).toBe(false);
+
+    const p = await dripperProject("Supplier price");
+    const before = await getProject(p.id);
+    // An ordinary shop's price stays a market reference.
+    expect(supplierCost(before)).toBeNull();
+    expect(pricingFor(before).competitorPrice).toBe(34);
+
+    await updateProject(p.id, {
+      extractions: [
+        {
+          ...before.extractions[0]!,
+          sourceDomain: "alibaba.com",
+          price: { amount: 8.9, currency: "USD" },
+        },
+      ],
+    });
+    const project = await getProject(p.id);
+    expect(supplierCost(project)).toEqual({ cost: 8.9, source: "alibaba.com" });
+    const pricing = pricingFor(project);
+    expect(pricing.unitCost).toBe(8.9);
+    expect(pricing.competitorPrice).toBeNull();
+    expect(pricing.suggestedPrice).toBe(22.99); // 8.90 ÷ (1 − 60%) = 22.25, rounded up
+    expect(pricing.steps.join("\n")).toMatch(/alibaba\.com is a supplier/);
+    expect(pricing.warnings.join("\n")).toMatch(/Add shipping/);
+
+    // A cost the merchant typed wins, and an old build's wrong reference is dropped.
+    await updateProject(p.id, {
+      listingMeta: {
+        ...(project.listingMeta ?? ({} as never)),
+        pricing: {
+          ...pricing,
+          unitCost: null,
+          competitorPrice: 8.9,
+          competitorSource: "price on the source page",
+        },
+      } as never,
+    });
+    const healed = pricingFor(await getProject(p.id));
+    expect(healed.unitCost).toBe(8.9);
+    expect(healed.competitorPrice).toBeNull();
+    expect(healed.suggestedPrice).toBe(22.99);
+  });
+
+  it("flags a product that would sell at the supplier's price", async () => {
+    const p = await dripperProject("At supplier price");
+    await runContent(ctxFor(p.id));
+    const project = await getProject(p.id);
+    const listing = project.listing!;
+    const base = {
+      content: project.content,
+      brand: project.brandKit,
+      analysis: project.analysis,
+      assets: (await listAssets(p.id)).filter((a) => !a.discarded),
+    };
+    const atCost = runPreflight({
+      ...base,
+      listing: {
+        ...listing,
+        variants: listing.variants.map((v) => ({ ...v, price: 8.9, costPerItem: null })),
+      },
+      supplierCost: { cost: 8.9, source: "alibaba.com" },
+    });
+    const margin = atCost.items.find((i) => i.id === "margin")!;
+    expect(margin.status).toBe("fail");
+    expect(margin.detail).toMatch(/what alibaba\.com charges you/);
+    const fine = runPreflight({
+      ...base,
+      listing: {
+        ...listing,
+        variants: listing.variants.map((v) => ({ ...v, price: 22.99, costPerItem: null })),
+      },
+      supplierCost: { cost: 8.9, source: "alibaba.com" },
+    });
+    expect(fine.items.find((i) => i.id === "margin")!.status).toBe("warn");
+  });
+
+  it("never shows a shopper an unfilled blank on the storefront", async () => {
+    const p = await dripperProject("Shopper ready");
+    await runContent(ctxFor(p.id));
+    const content = (await getProject(p.id)).content!;
+    expect(content.announcementBar).toContain("[FREE SHIPPING THRESHOLD]");
+    const ready = shopperReady(content);
+    expect(ready.announcementBar).toBe("");
+    const visible = JSON.stringify(ready.homepageSections.filter((s) => s.type !== "social_proof"));
+    expect(visible).not.toMatch(/\[[A-Z][A-Z ]+\]/);
+    // Only the items with a blank go; the rest of the homepage stays.
+    expect(ready.homepageSections.map((s) => s.type)).toContain("faq");
+    expect(ready.homepageSections.find((s) => s.type === "hero")).toBeTruthy();
+    // Pages and policies keep their blanks for the merchant to fill.
+    expect(ready.pages).toBe(content.pages);
+    const filled = { ...content, announcementBar: "Free shipping over $50" };
+    expect(shopperReady(filled).announcementBar).toBe("Free shipping over $50");
+  });
+
   it("prices from cost and margin with the math shown", () => {
     const p = suggestPrice({ ...pricing, unitCost: 12, targetMarginPct: 60 });
     expect(p.suggestedPrice).toBe(30.99);

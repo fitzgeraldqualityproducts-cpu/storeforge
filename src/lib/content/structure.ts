@@ -271,3 +271,39 @@ function rank(type: HomepageSection["type"]) {
   const i = SECTION_ORDER.indexOf(type);
   return i === -1 ? SECTION_ORDER.length : i;
 }
+
+const hasBlank = (text: string) => new RegExp(PLACEHOLDER_RE.source).test(text);
+
+/**
+ * The store as a shopper should see it: nothing on the storefront may show an unfilled
+ * [PLACEHOLDER]. The announcement bar is hidden, list items (badges, benefits, questions) that
+ * still have a blank are left out, and a section left with nothing is dropped. Pages and
+ * policies keep their blanks, because the checklist makes the merchant fill those before a push.
+ */
+export function shopperReady(content: StoreContent): StoreContent {
+  const sections: HomepageSection[] = [];
+  for (const s of content.homepageSections) {
+    if (s.type === "social_proof") {
+      sections.push(s); // its review placeholder is intentional and never exported as text
+      continue;
+    }
+    const key = "items" in s ? "items" : "badges" in s ? "badges" : null;
+    if (key) {
+      const list = (s as unknown as Record<string, unknown[]>)[key]!;
+      const kept = list.filter((item) => !hasBlank(JSON.stringify(item)));
+      if (!kept.length || hasBlank(JSON.stringify({ ...s, [key]: [] }))) continue;
+      sections.push(kept.length === list.length ? s : ({ ...s, [key]: kept } as HomepageSection));
+      continue;
+    }
+    if (s.type !== "hero" && hasBlank(JSON.stringify(s))) continue;
+    sections.push(s);
+  }
+  const announcementBar = hasBlank(content.announcementBar) ? "" : content.announcementBar;
+  if (
+    announcementBar === content.announcementBar &&
+    sections.length === content.homepageSections.length &&
+    sections.every((s, i) => s === content.homepageSections[i])
+  )
+    return content;
+  return { ...content, announcementBar, homepageSections: sections };
+}
