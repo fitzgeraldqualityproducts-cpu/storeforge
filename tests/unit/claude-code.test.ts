@@ -17,6 +17,7 @@ function fakeCli(name: string, results: unknown[]): { cli: string; log: string }
     cli,
     `#!/usr/bin/env node
 const fs = require("node:fs");
+if (process.argv.includes("--version")) { console.log("0.0.0 (stand-in)"); process.exit(0); }
 const results = ${JSON.stringify(results)};
 let stdin = "";
 process.stdin.on("data", (d) => (stdin += d));
@@ -115,7 +116,7 @@ describe("AI through Claude Code on this computer", () => {
     ]);
     await expect(
       runClaudeCode({ cli: signedOut.cli, system: "s", content: [], jsonSchema }),
-    ).rejects.toThrow(/isn't signed in/);
+    ).rejects.toThrow(/auth login/);
     const limit = fakeCli("limit", [{ is_error: true, result: "You've hit your session limit" }]);
     await expect(
       runClaudeCode({ cli: limit.cli, system: "s", content: [], jsonSchema }),
@@ -144,6 +145,20 @@ describe("AI through Claude Code on this computer", () => {
     const all = calls(log);
     expect(all).toHaveLength(2);
     expect(all[1]!.stdin).toMatch(/previous answer was rejected/);
+  });
+
+  it("ignores a claude command that is there but doesn't start", () => {
+    const broken = path.join(dir, "broken-claude");
+    writeFileSync(
+      broken,
+      "#!/bin/sh\necho 'Error: claude native binary not installed.' >&2\nexit 1\n",
+    );
+    chmodSync(broken, 0o755);
+    process.env.AI_MODE = "claude-code";
+    process.env.CLAUDE_CODE_PATH = broken;
+    resetEnvCache();
+    expect(findClaudeCode()).toBeNull();
+    expect(aiProvider()).toBe("none");
   });
 
   it("falls back to nothing when chosen but not installed, and prefers an API key in live mode", () => {

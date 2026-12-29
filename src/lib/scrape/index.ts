@@ -31,6 +31,21 @@ export interface ScrapeOptions {
   onProgress?: (message: string) => void;
 }
 
+/** Drop what marketplaces append to page titles: " - Buy Product on Alibaba.com", "| eBay". */
+export function cleanTitle(title: string): string {
+  const cleaned = title
+    .replace(/\s+[-–—|:]\s+Buy\b.*$/i, "")
+    .replace(
+      /\s+[-–—|:]\s+(on\s+)?(Alibaba|AliExpress|Amazon|eBay|Etsy|Temu|Walmart|DHgate|Made-in-China)(\.[a-z.]+)?\s*$/i,
+      "",
+    )
+    .replace(/\s+on\s+(Alibaba|AliExpress|DHgate|Made-in-China)\.com\s*$/i, "")
+    .replace(/^(Amazon\.com|AliExpress|eBay)\s*[:|]\s*/i, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return cleaned.length >= 3 ? cleaned : title.trim();
+}
+
 export function defaultPolicy(): UrlPolicy {
   return { allowlist: scrapeAllowlist() };
 }
@@ -335,6 +350,7 @@ export async function scrapeUrl(
     });
   }
 
+  if (parsed.title) parsed.title = cleanTitle(parsed.title);
   // A wall page's text describes the wall, not the product: never return it as product data.
   if (blocked) parsed = emptyParsed();
 

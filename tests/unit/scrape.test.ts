@@ -8,7 +8,7 @@ import { unreadableMessage } from "@/lib/pipeline/analyze";
 import { runExtract } from "@/lib/pipeline/extract";
 import { cropRect, readScreenshots } from "@/lib/pipeline/screenshot";
 import { browserCandidates } from "@/lib/scrape/browser";
-import { scrapeUrl } from "@/lib/scrape";
+import { cleanTitle, scrapeUrl } from "@/lib/scrape";
 import { detectWalls } from "@/lib/scrape/detect";
 import { safeFetch } from "@/lib/scrape/http";
 import { selectImageCandidates, upgradeCdnUrl } from "@/lib/scrape/images";
@@ -248,6 +248,17 @@ describe("sites that turn bots away", () => {
     });
     expect(r.title).toBe("Stoneware Pour-Over Coffee Dripper");
     expect(r.warnings.some((w) => w.code === "anti_bot")).toBe(false);
+  });
+
+  it("drops the marketplace's own words from a product title", () => {
+    expect(
+      cleanTitle(
+        "Custom Heavyweight Men Oversized Hoodie 500 Gsm French Terry Hoodie - Buy  Product on Alibaba.com",
+      ),
+    ).toBe("Custom Heavyweight Men Oversized Hoodie 500 Gsm French Terry Hoodie");
+    expect(cleanTitle("Amazon.com: Stoneware Dripper")).toBe("Stoneware Dripper");
+    expect(cleanTitle("Linen Pillow Cover | eBay")).toBe("Linen Pillow Cover");
+    expect(cleanTitle("Buy - Sell Ledger Book")).toBe("Buy - Sell Ledger Book");
   });
 
   it("looks for a browser already on the computer before Playwright's own", () => {
