@@ -49,7 +49,8 @@ Playwright's default location, point at it: `CHROMIUM_PATH=/path/to/chromium npm
 | ---------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
 | `ANTHROPIC_API_KEY`          | (none)                         | Claude API key for analysis, branding, copy and vision. Without it (and without fixture mode) AI steps are disabled. |
 | `ANTHROPIC_MODEL`            | `claude-sonnet-5-5`            | Model used for generation.                                                                                           |
-| `AI_MODE`                    | `live`                         | `fixture` returns deterministic offline output (demos and tests).                                                    |
+| `AI_MODE`                    | `live`                         | `claude-code` writes with Claude Code on this computer (your Claude plan, no key); `fixture` fills in templates.     |
+| `CLAUDE_CODE_PATH`           | found automatically            | Path of the `claude` command for `AI_MODE=claude-code`; `off` never uses it. `CLAUDE_CODE_MODEL` picks its model.    |
 | `APP_BASE_URL`               | `http://localhost:3000`        | Public address of the app; used for public image links.                                                              |
 | `PUBLIC_IMAGE_BASE_URL`      | (none)                         | Where you host exported images yourself for "Public URL mode" CSVs.                                                  |
 | `SHOPIFY_STORE_DOMAIN`       | (none)                         | Optional default store for "Push to Shopify", e.g. `my-store.myshopify.com`.                                         |
@@ -68,6 +69,27 @@ Playwright's default location, point at it: `CHROMIUM_PATH=/path/to/chromium npm
 | `DATA_RETENTION_DAYS`        | `30`                           | Projects older than this are deleted (at startup and daily).                                                         |
 | `SCRAPE_ALLOWLIST`           | (empty)                        | `host:port` pairs the scraper may fetch even though they're private. For local fixtures only.                        |
 | `FONT_DOWNLOADS`             | `on`                           | Download Google Fonts to draw the logo wordmark as outlines; `off` uses live SVG text.                               |
+
+## AI writing without an API key
+
+On your own computer StoreForge can write through [Claude Code](https://code.claude.com/docs)
+instead of an API key. Install Claude Code, run `claude` once and sign in with your Claude plan,
+then put `AI_MODE=claude-code` in `.env.local` and restart. Every AI step, including reading
+screenshots, then runs as a one-off `claude -p` call that counts against the plan you already
+have, with no separate bill (heavy use can reach the plan's usage limits). With no key and
+`AI_MODE` unset, an installed Claude Code is picked up automatically. This is for a copy you run
+yourself; a shared server should use an API key or `AI_MODE=fixture`, which builds the store
+from templates using the product's real details.
+
+## When a site won't let the app in
+
+Product pages are opened like an ordinary browser would open them, robots.txt is still
+followed, and if a plain request gets a "checking your browser" page the app opens the page in
+a real browser (Chrome, Edge or Brave already on the computer, or Playwright's Chromium) and
+waits for the check to clear. Checks that need a person (CAPTCHAs, sliders, logins) are never
+worked around. When one appears, the app asks for a **screenshot of the product page**: drop or
+paste it, the AI reads the name, price and details from it, cuts out the product photo, and the
+build carries on.
 
 ## Deploy to a web link
 

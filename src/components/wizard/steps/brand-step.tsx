@@ -92,9 +92,6 @@ function NameCard({
         <span>
           Domain idea: <code className="font-mono">{c.domainSuggestion}</code>
         </span>
-        <span className="text-muted-foreground">
-          Not checked. Registration and trademarks are yours to verify.
-        </span>
         <a
           href={availabilityLookupUrl(c.domainSuggestion)}
           target="_blank"
@@ -575,6 +572,11 @@ export function BrandStep() {
               />
             ))}
           </ul>
+        ) : null}
+        {candidates.length ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Domain ideas aren&apos;t checked. Registration and trademarks are yours to verify.
+          </p>
         ) : running ? (
           <div className="grid gap-3 sm:grid-cols-3" aria-hidden="true">
             {[0, 1, 2].map((i) => (

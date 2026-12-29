@@ -1,4 +1,5 @@
 import "server-only";
+import { findClaudeCode } from "@/lib/ai/claude-code";
 import path from "node:path";
 import { z } from "zod";
 import { APP_NAME } from "./brand-constants";
@@ -11,7 +12,10 @@ const emptyToUndefined = (v: unknown) =>
 const EnvSchema = z.object({
   ANTHROPIC_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   ANTHROPIC_MODEL: z.preprocess(emptyToUndefined, z.string().default("claude-sonnet-5-5")),
-  AI_MODE: z.preprocess(emptyToUndefined, z.enum(["live", "fixture"]).default("live")),
+  AI_MODE: z.preprocess(
+    emptyToUndefined,
+    z.enum(["live", "fixture", "claude-code"]).default("live"),
+  ),
   APP_BASE_URL: z.preprocess(emptyToUndefined, z.string().url().default("http://localhost:3000")),
   PUBLIC_IMAGE_BASE_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
   SHOPIFY_STORE_DOMAIN: z.preprocess(emptyToUndefined, z.string().optional()),
@@ -76,9 +80,21 @@ export function dataDir(...parts: string[]) {
   return path.resolve(/*turbopackIgnore: true*/ process.cwd(), env().DATA_DIR, ...parts);
 }
 
-export function isAiConfigured() {
+/**
+ * Where AI text comes from: the Anthropic API (a key, billed per use), Claude Code on this
+ * computer (the owner's Claude plan, no extra charge), built-in templates, or nothing.
+ * Without a key, an installed Claude Code is used automatically.
+ */
+export type AiProvider = "api" | "claude-code" | "fixture" | "none";
+export function aiProvider(): AiProvider {
   const e = env();
-  return e.AI_MODE === "fixture" || Boolean(e.ANTHROPIC_API_KEY);
+  if (e.AI_MODE === "fixture") return "fixture";
+  if (e.AI_MODE === "claude-code") return findClaudeCode() ? "claude-code" : "none";
+  if (e.ANTHROPIC_API_KEY) return "api";
+  return findClaudeCode() ? "claude-code" : "none";
+}
+export function isAiConfigured() {
+  return aiProvider() !== "none";
 }
 
 export function scrapeAllowlist(): Set<string> {
@@ -97,6 +113,8 @@ export function publicCapabilities() {
     appName: APP_NAME,
     aiConfigured: isAiConfigured(),
     aiMode: e.AI_MODE,
+    aiProvider: aiProvider(),
+    claudeCodeInstalled: Boolean(findClaudeCode()),
     model: e.ANTHROPIC_MODEL,
     shopifyEnvConfigured: Boolean(
       e.SHOPIFY_STORE_DOMAIN &&

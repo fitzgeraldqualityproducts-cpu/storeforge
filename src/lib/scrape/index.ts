@@ -216,17 +216,32 @@ export async function scrapeUrl(
   }
 
   let screenshot: Buffer | null = null;
-  if (!blocked && isThin(parsed) && opts.useBrowser !== false) {
-    progress("Page looks JavaScript-rendered; opening a headless browser");
+  // A plain request is often answered with a check page that a real browser passes by itself,
+  // so a wall is a reason to open the browser, not to give up. Login pages stay closed.
+  const retryWall = blocked && !warnings.some((w) => w.code === "login_wall");
+  if ((retryWall || (!blocked && isThin(parsed))) && opts.useBrowser !== false) {
+    progress(
+      retryWall
+        ? "The site asked for a browser; opening one"
+        : "Page looks JavaScript-rendered; opening a headless browser",
+    );
     try {
       const r = await renderWithBrowser(url.toString(), policy);
       screenshot = r.screenshot;
       const browserParsed = parseProductHtml(r.html, r.finalUrl);
-      const walls = detectWalls(r.html, r.status, browserParsed.rawText);
+      // The first response to a browser is often the check page itself, so judge the final content.
+      const walls = detectWalls(r.html, 200, browserParsed.rawText);
       if (walls.some(isBlockingWarning)) {
         warnings.push(...walls.filter((w) => !warnings.some((x) => x.code === w.code)));
         blocked = true;
       } else {
+        if (blocked) {
+          // The browser got through: forget the wall the plain request hit.
+          blocked = false;
+          for (let i = warnings.length - 1; i >= 0; i--)
+            if (isBlockingWarning(warnings[i]!)) warnings.splice(i, 1);
+          parsed = emptyParsed();
+        }
         // The rendered DOM is the primary source; static/adapter values fill any gaps.
         const staticImages = parsed.images;
         parsed = merge(browserParsed, parsed);

@@ -2,10 +2,11 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { env } from "@/lib/config";
+import { aiProvider, env } from "@/lib/config";
 import { prisma } from "@/lib/db/client";
 import { UserFacingError } from "@/lib/errors";
 import { log } from "@/lib/log";
+import { ClaudeCodeError, runClaudeCode } from "./claude-code";
 import { anthropic } from "./client";
 
 type ContentBlock = Anthropic.Messages.ContentBlockParam;
@@ -13,7 +14,7 @@ type ContentBlock = Anthropic.Messages.ContentBlockParam;
 export class AiUnavailableError extends UserFacingError {
   constructor() {
     super(
-      "AI generation isn't configured. Add ANTHROPIC_API_KEY to .env.local and restart (or set AI_MODE=fixture for offline demo output).",
+      "AI writing isn't set up. Install Claude Code and sign in with your Claude plan (no extra charge), or add ANTHROPIC_API_KEY to .env.local, then restart. AI_MODE=fixture builds from templates instead.",
     );
     this.name = "AiUnavailableError";
   }
@@ -67,7 +68,7 @@ async function record(data: {
   task: string;
   projectId?: string | null;
   model: string;
-  mode: "live" | "fixture";
+  mode: "live" | "fixture" | "claude-code";
   inputTokens: number;
   outputTokens: number;
   latencyMs: number;
@@ -124,6 +125,8 @@ export async function callStructured<T>(c: StructuredCall<T>): Promise<T> {
     });
     return value;
   }
+  const provider = aiProvider();
+  if (provider === "claude-code") return viaClaudeCode(c, started);
   if (!e.ANTHROPIC_API_KEY) throw new AiUnavailableError();
 
   const client = anthropic();
@@ -260,5 +263,65 @@ export async function callStructured<T>(c: StructuredCall<T>): Promise<T> {
     success: false,
     error: lastProblem,
   });
+  throw new AiOutputError(c.task, lastProblem.split("\n").slice(0, 4).join(" "));
+}
+
+/**
+ * The same contract through Claude Code on this computer: schema-checked output, with the
+ * problems sent back for up to two more tries. Each try is a fresh one-shot run.
+ */
+async function viaClaudeCode<T>(c: StructuredCall<T>, started: number): Promise<T> {
+  const jsonSchema = toolSchema(c.schema) as unknown as Record<string, unknown>;
+  const system = `${c.system}\n\nReturn only the structured result that matches the required schema. Don't use any tool except reading the image files named in the request.`;
+  let lastProblem = "";
+  const done = (attempts: number, success: boolean, error?: string) =>
+    record({
+      task: c.task,
+      projectId: c.projectId,
+      model: "claude-code",
+      mode: "claude-code",
+      inputTokens: 0,
+      outputTokens: 0,
+      latencyMs: Date.now() - started,
+      attempts,
+      success,
+      error,
+    });
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    let raw: unknown;
+    try {
+      raw = await runClaudeCode({
+        system,
+        jsonSchema,
+        content: lastProblem
+          ? [
+              ...c.content,
+              {
+                type: "text",
+                text: `Your previous answer was rejected:\n${lastProblem}\n\nFix every problem and return the full corrected result.`,
+              },
+            ]
+          : c.content,
+      });
+    } catch (err) {
+      const message = err instanceof ClaudeCodeError ? err.message : "Claude Code failed to run.";
+      await done(attempt, false, message);
+      log.error("ai.claude_code_failed", { task: c.task, attempt, error: err });
+      throw new UserFacingError(message);
+    }
+    const parsed = c.schema.safeParse(raw);
+    if (parsed.success) {
+      const issues = c.check?.(parsed.data) ?? [];
+      if (!issues.length) {
+        await done(attempt, true);
+        return parsed.data;
+      }
+      lastProblem = `The content breaks these rules:\n${issues.join("\n")}`;
+    } else {
+      lastProblem = `The result didn't match the schema:\n${formatZodError(parsed.error)}`;
+    }
+    log.warn("ai.retry", { task: c.task, attempt, problem: lastProblem.slice(0, 500) });
+  }
+  await done(MAX_ATTEMPTS, false, lastProblem);
   throw new AiOutputError(c.task, lastProblem.split("\n").slice(0, 4).join(" "));
 }

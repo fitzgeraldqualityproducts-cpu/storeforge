@@ -56,7 +56,13 @@ export async function runExtract(
       { url, title: result.title, price: result.price, warnings: result.warnings },
     );
   }
-  await updateProject(ctx.projectId, { extractions, changed: ["input"] });
+  // Details read from the merchant's screenshots survive a re-read, and lead when the link
+  // itself still can't be read.
+  const shots = project.extractions.filter((e) => e.fetchMethod === "screenshot");
+  await updateProject(ctx.projectId, {
+    extractions: extractions[0]?.title ? [...extractions, ...shots] : [...shots, ...extractions],
+    changed: ["input"],
+  });
 
   // Download images from the primary source only (references are for positioning).
   const primary = extractions[0];

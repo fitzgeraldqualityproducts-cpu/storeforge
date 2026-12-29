@@ -13,6 +13,8 @@ process.env.AI_MODE = "fixture";
 process.env.STOREFORGE_QUIET = "1";
 process.env.FONT_DOWNLOADS = "off";
 process.env.ANTHROPIC_API_KEY = "";
+// Never borrow a Claude Code sign-in that happens to be on the machine running the tests.
+process.env.CLAUDE_CODE_PATH = "off";
 process.env.SHOPIFY_STORE_DOMAIN = "";
 process.env.SHOPIFY_ADMIN_ACCESS_TOKEN = "";
 process.env.SHOPIFY_CLIENT_ID = "";

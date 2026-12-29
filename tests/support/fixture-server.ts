@@ -27,6 +27,8 @@ export interface FixtureServer {
  *  /products/<handle>  → <handle>.html  (Shopify-style storefront path)
  *  /fake-image.jpg     → HTML served with an image content type (magic-byte check)
  *  /blocked            → 403 with a CAPTCHA body
+ *  /browsers-only      → the product page for browser-like requests, 403 for bots
+ *  /auto-check         → a check page that a real browser passes by itself
  */
 export async function startFixtureServer(port = 0): Promise<FixtureServer> {
   const server = http.createServer((req, res) => {
@@ -43,6 +45,29 @@ export async function startFixtureServer(port = 0): Promise<FixtureServer> {
       return void res
         .writeHead(200, { "Content-Type": "image/jpeg" })
         .end("<html>not an image</html>");
+    // Shops that turn away anything that doesn't look like a browser.
+    if (p === "/browsers-only") {
+      if (/bot/i.test(req.headers["user-agent"] ?? "") || !req.headers["sec-fetch-mode"]) {
+        res.writeHead(403, { "Content-Type": "text/html" });
+        return void res.end("<html><body><h1>Access denied</h1></body></html>");
+      }
+      res.writeHead(200, { "Content-Type": "text/html" });
+      return void createReadStream(path.join(ROOT, "product.html")).pipe(res);
+    }
+    // An automatic "checking your browser" page: a plain request gets the check, and a browser
+    // that runs its script is let through a moment later.
+    if (p === "/auto-check") {
+      if (/passed=1/.test(req.headers.cookie ?? "")) {
+        res.writeHead(200, { "Content-Type": "text/html" });
+        return void createReadStream(path.join(ROOT, "product.html")).pipe(res);
+      }
+      res.writeHead(403, { "Content-Type": "text/html" });
+      return void res.end(
+        `<html><head><title>Just a moment...</title></head><body><p>Checking your browser</p>
+<script>setTimeout(function () { document.cookie = "passed=1; path=/"; location.reload(); }, 600);</script>
+</body></html>`,
+      );
+    }
     if (p === "/blocked") {
       res.writeHead(403, { "Content-Type": "text/html" });
       return void createReadStream(path.join(ROOT, "captcha.html")).pipe(res);

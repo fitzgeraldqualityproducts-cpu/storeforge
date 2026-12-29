@@ -64,7 +64,8 @@ export function useProjectEvents(id: string, onFinal?: (job: JobView) => void) {
           seenFinal.current.add(job.id);
           void qc.invalidateQueries({ queryKey: projectKey(id) });
           if (job.status === "succeeded") toast.success(`${jobLabel(job.type)} complete`);
-          else toast.error(`${jobLabel(job.type)} failed`, { description: job.error ?? undefined });
+          else if (job.type !== "pipeline")
+            toast.error(`${jobLabel(job.type)} failed`, { description: job.error ?? undefined });
           onFinalRef.current?.(job);
         } else if (!final) {
           // Data written mid-job (e.g. pipeline steps) should appear without waiting for the end.

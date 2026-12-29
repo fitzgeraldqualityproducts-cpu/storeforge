@@ -190,3 +190,26 @@ of each section.
   the dry run itself and then asks for confirmation.
 - **The app's default model is unchanged** (`ANTHROPIC_MODEL`), because a more capable model
   costs more per store; set the variable to change it.
+
+## Blocked sites, screenshots and AI without a key (2026-12-29)
+
+- **Why a link failed:** Alibaba answered a plain request with its human-check page. The reader
+  marked the page blocked and skipped the browser step, and the Mac had no Playwright browser
+  anyway.
+- **Pages are requested like a browser.** An unknown bot name is turned away by most shops, and
+  each page is opened once because the merchant pasted its link. robots.txt is still fetched and
+  obeyed under StoreForge's own name.
+- **A wall is a reason to open a browser.** The browser step now also runs after an anti-bot or
+  CAPTCHA response, prefers a full browser already on the computer, and waits up to 12 seconds
+  for an automatic check to clear. Nothing that needs a person is solved or bypassed.
+- **Screenshot route.** When nothing can be read, the build panel asks for a screenshot (click,
+  drop or paste). `src/lib/pipeline/screenshot.ts` has the AI read the details and locate the
+  product photo, crops it with sharp, stores the result as a `screenshot` extraction that
+  survives re-reads, and the pipeline restarts. Without AI the screenshot is kept as the photo.
+- **`AI_MODE=claude-code`.** `claude -p --output-format json --json-schema` returns schema-shaped
+  output and, signed in with a Claude plan, draws on the plan instead of an API bill (checked
+  against Anthropic's docs on 2026-12-29). Images go over as temp files read with the Read tool,
+  the only tool allowed. `ANTHROPIC_API_KEY` is removed from the child's environment so the call
+  can never be billed to a key by accident.
+- **Cleaner screens.** Flatter cards, Step 1's optional context folded away, one failure panel
+  instead of a toast plus an alert plus the whole form, and the domain caveat said once.

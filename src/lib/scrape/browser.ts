@@ -2,7 +2,8 @@ import "server-only";
 import dns from "node:dns";
 import { existsSync } from "node:fs";
 import { log } from "@/lib/log";
-import { userAgent } from "./http";
+import { detectWalls, isBlockingWarning } from "./detect";
+import { BROWSER_USER_AGENT } from "./http";
 import { assertUrlShape, hostKey, isBlockedAddress, type UrlPolicy } from "./ssrf";
 
 export interface BrowserResult {
@@ -22,11 +23,61 @@ export class BrowserUnavailableError extends Error {
 const SHOW_MORE =
   /^(show|read|see|view) (more|all|full)|more details|full description|specifications$/i;
 
-function executablePath(): string | undefined {
-  const fromEnv = process.env.CHROMIUM_PATH?.trim();
-  if (fromEnv && existsSync(fromEnv)) return fromEnv;
-  return undefined;
+type Chromium = typeof import("playwright").chromium;
+type Browser = import("playwright").Browser;
+
+/** Browsers people already have, for machines where Playwright's own Chromium isn't installed. */
+const SYSTEM_BROWSERS = [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+  "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+  "/Applications/Chromium.app/Contents/MacOS/Chromium",
+  "/usr/bin/google-chrome",
+  "/usr/bin/google-chrome-stable",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+  "/usr/bin/microsoft-edge",
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+];
+
+/**
+ * Where to find a browser, best first: CHROMIUM_PATH, a Chrome, Edge or Brave already on the
+ * computer (a full browser passes more sites' automatic checks than the bundled headless
+ * build), then Playwright's own Chromium.
+ */
+export function browserCandidates(
+  env: Record<string, string | undefined> = process.env,
+  exists: (path: string) => boolean = existsSync,
+): { executablePath?: string; system: boolean }[] {
+  const out: { executablePath?: string; system: boolean }[] = [];
+  const fromEnv = env.CHROMIUM_PATH?.trim();
+  if (fromEnv && exists(fromEnv)) out.push({ executablePath: fromEnv, system: false });
+  for (const path of SYSTEM_BROWSERS)
+    if (exists(path)) out.push({ executablePath: path, system: true });
+  out.push({ system: false });
+  return out;
 }
+
+async function launch(chromium: Chromium): Promise<{ browser: Browser; system: boolean }> {
+  let last: unknown;
+  for (const c of browserCandidates()) {
+    try {
+      const browser = await chromium.launch({ headless: true, executablePath: c.executablePath });
+      return { browser, system: c.system };
+    } catch (err) {
+      last = err;
+    }
+  }
+  log.warn("browser.launch_failed", { error: last });
+  throw new BrowserUnavailableError(
+    "No browser was found to open this page. Install Google Chrome, or run `npx playwright install chromium`.",
+  );
+}
+
+/** How long to let a site's automatic "checking your browser" page finish by itself. */
+const CHALLENGE_WAIT_MS = 12_000;
 
 async function requestAllowed(raw: string, policy: UrlPolicy): Promise<boolean> {
   try {
@@ -42,7 +93,7 @@ async function requestAllowed(raw: string, policy: UrlPolicy): Promise<boolean> 
 /**
  * Render a JS-heavy page in headless Chromium: wait for network idle, scroll to trigger lazy
  * images, expand obvious "show more" toggles. Every request the page makes passes the SSRF guard.
- * Bot challenges are never solved or bypassed.
+ * Checks that need a person (CAPTCHAs, sliders, logins) are never solved or bypassed.
  */
 export async function renderWithBrowser(
   url: string,
@@ -55,18 +106,12 @@ export async function renderWithBrowser(
   } catch {
     throw new BrowserUnavailableError("Playwright is not installed.");
   }
-  let browser: import("playwright").Browser;
-  try {
-    browser = await chromium.launch({ headless: true, executablePath: executablePath() });
-  } catch (err) {
-    log.warn("browser.launch_failed", { error: err });
-    throw new BrowserUnavailableError(
-      "Headless Chromium isn't installed. Run `npx playwright install chromium` to enable JS-rendered pages.",
-    );
-  }
+  const { browser, system } = await launch(chromium);
   try {
     const context = await browser.newContext({
-      userAgent: userAgent(),
+      // A full browser states its own version; the bundled headless build gets a normal one.
+      ...(system ? {} : { userAgent: BROWSER_USER_AGENT }),
+      locale: "en-US",
       viewport: { width: 1280, height: 1600 },
       javaScriptEnabled: true,
       serviceWorkers: "block",
@@ -92,6 +137,17 @@ export async function renderWithBrowser(
     await page
       .waitForLoadState("networkidle", { timeout: Math.min(10_000, timeoutMs) })
       .catch(() => undefined);
+    // Many shops show a short automatic check that a real browser passes by itself. Give it time
+    // to finish; a check that asks a person to do something is left alone and reported.
+    const walled = async () => {
+      const html = await page.content().catch(() => "");
+      const text = await page.evaluate(() => document.body?.innerText ?? "").catch(() => "");
+      return detectWalls(html, 200, text).some(isBlockingWarning);
+    };
+    for (const end = Date.now() + CHALLENGE_WAIT_MS; Date.now() < end && (await walled());) {
+      await page.waitForTimeout(1500);
+      await page.waitForLoadState("domcontentloaded", { timeout: 5000 }).catch(() => undefined);
+    }
     // Scroll to trigger lazy-loaded images.
     for (let i = 0; i < 6; i++) {
       await page.mouse.wheel(0, 1200);
