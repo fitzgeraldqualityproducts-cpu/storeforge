@@ -269,18 +269,31 @@ export function runPreflight(i: PreflightInput): Preflight {
       step: "listing",
     });
 
-    // Facts to confirm (advisory)
+    // Facts to confirm (advisory): the description, plus pages and the rest of the content.
     const confirm = [...listing.descriptionHtml.matchAll(/\[CONFIRM:\s*([^\]]+)\]/g)].map((m) =>
       m[1]!.trim(),
     );
+    const inContent = content
+      ? findPlaceholders(content).filter((h) => h.token.startsWith("[CONFIRM"))
+      : [];
+    const places = [...new Set(inContent.map((h) => h.where))];
+    const total = confirm.length + inContent.length;
+    const parts = [
+      confirm.length
+        ? `${confirm.length} in the description (${[...new Set(confirm)].slice(0, 4).join(", ")})`
+        : "",
+      inContent.length
+        ? `${inContent.length} in the store content (${places.slice(0, 4).join(", ")}${places.length > 4 ? "…" : ""})`
+        : "",
+    ].filter(Boolean);
     add({
       id: "confirm",
       label: "Facts confirmed",
-      status: confirm.length ? "warn" : "pass",
-      detail: confirm.length
-        ? `${plural(confirm.length, "[CONFIRM] marker")} in the description: ${[...new Set(confirm)].slice(0, 4).join(", ")}. Shoppers don't see those lines: they're left out of the store until you confirm each fact in the listing step.`
-        : "No [CONFIRM] markers left in the description.",
-      step: "listing",
+      status: total ? "warn" : "pass",
+      detail: total
+        ? `${plural(total, "[CONFIRM] marker")}: ${parts.join(" and ")}. Shoppers don't see those lines: they're left out of the store, the pages and the download until you confirm each fact.`
+        : "No [CONFIRM] markers left in the description or the pages.",
+      step: confirm.length || !inContent.length ? "listing" : "content",
     });
   }
 

@@ -638,7 +638,9 @@ function CollectionPage({
         ) : descriptionHtml ? (
           <div
             className="prose-store prose-storefront max-w-prose text-sm"
-            dangerouslySetInnerHTML={{ __html: highlightPlaceholders(descriptionHtml) }}
+            dangerouslySetInnerHTML={{
+              __html: highlightPlaceholders(withoutConfirm(descriptionHtml)),
+            }}
           />
         ) : null}
       </div>
@@ -667,7 +669,7 @@ function InfoPage({ title, bodyHtml }: { title: string; bodyHtml: string }) {
       </h2>
       <div
         className="prose-store prose-storefront text-sm"
-        dangerouslySetInnerHTML={{ __html: highlightPlaceholders(bodyHtml) }}
+        dangerouslySetInnerHTML={{ __html: highlightPlaceholders(withoutConfirm(bodyHtml)) }}
       />
     </main>
   );
