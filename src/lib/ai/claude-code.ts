@@ -1,5 +1,5 @@
 import "server-only";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -38,16 +38,35 @@ export function findClaudeCode(
   if (real && found && found.key === key && Date.now() - found.at < 30_000) return found.path;
   const fromEnv = env.CLAUDE_CODE_PATH?.trim();
   // "off" keeps a copy on a shared server from ever using someone's personal sign-in.
+  // A file being there isn't enough: an npm install whose setup step never ran leaves a
+  // `claude` that only prints an error. On the real machine each candidate must also start.
+  const usable = (p: string) => exists(p) && (!real || runs(p));
   const result =
     fromEnv === "off"
       ? null
       : fromEnv
-        ? exists(fromEnv)
+        ? usable(fromEnv)
           ? fromEnv
           : null
-        : (candidates(env).find((p) => exists(p)) ?? null);
+        : (candidates(env).find(usable) ?? null);
   if (real) found = { key, path: result, at: Date.now() };
   return result;
+}
+
+const ran = new Map<string, boolean>();
+/** True when `<path> --version` starts and exits cleanly. Checked once per path. */
+function runs(p: string): boolean {
+  const known = ran.get(p);
+  if (known !== undefined) return known;
+  let ok = false;
+  try {
+    const r = spawnSync(p, ["--version"], { timeout: 8000, stdio: ["ignore", "pipe", "pipe"] });
+    ok = r.status === 0;
+  } catch {
+    ok = false;
+  }
+  ran.set(p, ok);
+  return ok;
 }
 let found: { key: string; path: string | null; at: number } | null = null;
 
@@ -146,6 +165,8 @@ export async function runClaudeCode(c: ClaudeCodeCall): Promise<unknown> {
       child.on("close", (code) => {
         clearTimeout(timer);
         if (out.trim()) resolve(out);
+        else if (/authenticat|auth login|sign in/i.test(err))
+          resolve(JSON.stringify({ is_error: true, result: err.trim().slice(0, 400) }));
         else
           reject(
             new ClaudeCodeError(
@@ -173,7 +194,7 @@ export async function runClaudeCode(c: ClaudeCodeCall): Promise<unknown> {
       const text = String(data.result ?? "");
       if (/authenticat|sign(ed)? in|log ?in|\/login|api key/i.test(text))
         throw new ClaudeCodeError(
-          "Claude Code isn't signed in. Open Terminal, run `claude`, sign in with your Claude plan, then try again.",
+          `Claude Code needs you to sign in again. Open Terminal, run \`"${cli}" auth login\`, sign in with your Claude plan, then press Continue the build.`,
           "signed_out",
         );
       if (/limit|quota|overloaded|rate/i.test(text))
