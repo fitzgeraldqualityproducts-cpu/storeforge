@@ -26,11 +26,11 @@ export const POST = route<Ctx>(async (req, { params }) => {
   if (!project.listing || !project.content) {
     throw new HttpError(422, "Finish the product listing and store content before pushing.");
   }
-  const creds = resolveCredentials(req);
+  const creds = await resolveCredentials(req);
   if (!creds) {
     throw new HttpError(
       422,
-      "Connect a Shopify store first: enter its myshopify.com address and an Admin API access token.",
+      "Connect a Shopify store first: enter its myshopify.com address and your app's Client ID and secret.",
     );
   }
   if (!body.dryRun && !body.confirm) {

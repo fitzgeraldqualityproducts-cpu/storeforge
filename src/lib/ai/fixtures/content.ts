@@ -42,7 +42,8 @@ export function fixtureFaq(project: ProjectRecord) {
     },
     {
       question: "How much is shipping?",
-      answer: "Shipping costs are shown at checkout. [SHIPPING RATES OR FREE SHIPPING THRESHOLD].",
+      answer:
+        "Shipping costs are shown at checkout. Orders over [FREE SHIPPING THRESHOLD] ship free.",
     },
     {
       question: "Can I return it?",
@@ -145,14 +146,16 @@ export function fixtureContent(project: ProjectRecord): ContentOutput {
       bodyHtml: [
         `<h2>Processing</h2>`,
         p(
-          "Orders are processed within [PROCESSING TIME] business days. Orders placed on weekends or holidays are processed the next business day.",
+          "Orders are processed within [PROCESSING TIME]. Orders placed on weekends or holidays are processed the next business day.",
         ),
         `<h2>Delivery</h2>`,
         p(
-          "Orders ship from [SHIPPING ORIGIN]. Estimated delivery is [DELIVERY TIME] business days after dispatch for [SHIPPING REGIONS]. Delivery estimates aren't guaranteed.",
+          "Orders ship from [SHIPPING ORIGIN]. Estimated delivery is [DELIVERY TIME] after dispatch for [SHIPPING REGIONS]. Delivery estimates aren't guaranteed.",
         ),
         `<h2>Costs</h2>`,
-        p("Shipping costs are calculated at checkout. [FREE SHIPPING THRESHOLD, IF ANY]."),
+        p(
+          "Shipping costs are calculated at checkout. Orders over [FREE SHIPPING THRESHOLD] ship free.",
+        ),
         `<h2>International orders</h2>`,
         p(
           "[STATE WHETHER YOU SHIP INTERNATIONALLY.] Customers are responsible for any import duties or taxes charged by their country.",
@@ -281,7 +284,7 @@ export function fixtureContent(project: ProjectRecord): ContentOutput {
   ];
 
   return {
-    announcementBar: "Free shipping on orders over [AMOUNT]",
+    announcementBar: "Free shipping on orders over [FREE SHIPPING THRESHOLD]",
     homepageSections: [
       {
         type: "hero" as const,
@@ -302,7 +305,7 @@ export function fixtureContent(project: ProjectRecord): ContentOutput {
         type: "trust_badges" as const,
         heading: "Shop with confidence",
         badges: [
-          { icon: "truck", label: "Ships in [PROCESSING TIME] business days" },
+          { icon: "truck", label: "Ships in [PROCESSING TIME]" },
           { icon: "return", label: "[RETURN WINDOW]-day returns" },
           { icon: "lock", label: "Secure checkout" },
         ],

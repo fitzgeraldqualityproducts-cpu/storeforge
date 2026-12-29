@@ -17,7 +17,16 @@ import {
   type PushInput,
 } from "@/lib/shopify/push";
 import { runShopifyPush } from "@/lib/shopify/run";
-import { clearForJob, openCredentials, sealCredentials, stashForJob } from "@/lib/shopify/session";
+import { resetEnvCache } from "@/lib/config";
+import { exchangeClientCredentials } from "@/lib/shopify/oauth";
+import { hasScope } from "@/lib/shopify/scopes";
+import {
+  clearForJob,
+  envCredentials,
+  openCredentials,
+  sealCredentials,
+  stashForJob,
+} from "@/lib/shopify/session";
 import { dripperProject } from "../support/dripper";
 import { createMockShopify, type MockShopifyOptions } from "../support/shopify-mock";
 
@@ -189,7 +198,7 @@ describe("Shopify client", () => {
       .request("query StoreForgeVerify { shop { name } }")
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ShopifyError);
-    expect((err as Error).message).toMatch(/rejected the access token/);
+    expect((err as Error).message).toMatch(/rejected the credentials/);
     expect((err as Error).message).not.toContain(TOKEN);
   });
 });
@@ -504,5 +513,109 @@ describe("export_shopify job", () => {
       expect(job).not.toContain(TOKEN);
     });
     clearForJob(p.id);
+  });
+});
+
+describe("Dev Dashboard sign-in (client credentials)", () => {
+  const respond = (status: number, body: unknown) =>
+    new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+
+  it("exchanges a Client ID and secret for a 24-hour token", async () => {
+    const calls: { url: string; body: string }[] = [];
+    const fetchImpl = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(url), body: String(init?.body) });
+      return respond(200, {
+        access_token: "tok_abc",
+        scope: "write_products,write_themes",
+        expires_in: 86399,
+      });
+    }) as typeof fetch;
+    const t = await exchangeClientCredentials({
+      domain: "mock-store",
+      clientId: "client-id-123",
+      clientSecret: "secret-456",
+      fetchImpl,
+      now: () => 1_000,
+    });
+    expect(t).toEqual({
+      token: "tok_abc",
+      scopes: ["write_products", "write_themes"],
+      expiresAt: 1_000 + 86_399_000,
+    });
+    expect(calls[0]!.url).toBe("https://mock-store.myshopify.com/admin/oauth/access_token");
+    expect(calls[0]!.body).toBe(
+      "grant_type=client_credentials&client_id=client-id-123&client_secret=secret-456",
+    );
+    expect(hasScope(t.scopes, "read_products")).toBe(true);
+    expect(hasScope(t.scopes, "write_content")).toBe(false);
+  });
+
+  it("explains the common failures without echoing the secret, and retries outages", async () => {
+    const failing = async (status: number, body: unknown): Promise<Error> => {
+      try {
+        await exchangeClientCredentials({
+          domain: "mock-store",
+          clientId: "client-id-123",
+          clientSecret: "secret-456",
+          fetchImpl: (async () => respond(status, body)) as typeof fetch,
+          sleep: noSleep,
+        });
+      } catch (e) {
+        return e as Error;
+      }
+      throw new Error("expected the exchange to fail");
+    };
+    const notPermitted = await failing(400, { error: "shop_not_permitted" });
+    expect(notPermitted).toBeInstanceOf(ShopifyError);
+    expect(notPermitted.message).toMatch(/same Shopify organization/);
+    expect((await failing(400, { error: "invalid_client" })).message).toMatch(/Client secret/);
+    expect((await failing(404, "<html>nope</html>")).message).toMatch(/Couldn't find/);
+    const other = await failing(400, { error: "weird", error_description: "Something odd" });
+    expect(other.message).toMatch(/Something odd/);
+    for (const e of [notPermitted, other]) expect(e.message).not.toContain("secret-456");
+
+    let n = 0;
+    const flaky = (async () =>
+      ++n < 3 ? respond(503, "") : respond(200, { access_token: "tok_late" })) as typeof fetch;
+    const t = await exchangeClientCredentials({
+      domain: "mock-store",
+      clientId: "client-id-123",
+      clientSecret: "secret-456",
+      fetchImpl: flaky,
+      sleep: noSleep,
+    });
+    expect(t.token).toBe("tok_late");
+    expect(n).toBe(3);
+  });
+
+  it("uses server-configured credentials, caching the token until it is about to expire", async () => {
+    const env = process.env;
+    env.SHOPIFY_STORE_DOMAIN = "env-store.myshopify.com";
+    env.SHOPIFY_CLIENT_ID = "client-id-123";
+    env.SHOPIFY_CLIENT_SECRET = "secret-456";
+    resetEnvCache();
+    try {
+      let n = 0;
+      const fetchImpl = (async () =>
+        respond(200, { access_token: `tok_${++n}`, expires_in: 86399 })) as typeof fetch;
+      const first = await envCredentials({ fetchImpl });
+      const second = await envCredentials({ fetchImpl });
+      expect(first).toEqual({ domain: "env-store.myshopify.com", token: "tok_1", source: "env" });
+      expect(second?.token).toBe("tok_1");
+      expect(n).toBe(1);
+    } finally {
+      env.SHOPIFY_STORE_DOMAIN = "";
+      env.SHOPIFY_CLIENT_ID = "";
+      env.SHOPIFY_CLIENT_SECRET = "";
+      resetEnvCache();
+    }
+    expect(await envCredentials()).toBeNull();
+  });
+
+  it("never keeps a session longer than the token lives", () => {
+    const now = Date.now();
+    const sealed = sealCredentials("mock-store.myshopify.com", TOKEN, now, now + 60_000);
+    expect(openCredentials(sealed, now + 30_000)?.token).toBe(TOKEN);
+    expect(openCredentials(sealed, now + 61_000)).toBeNull();
   });
 });

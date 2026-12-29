@@ -2,6 +2,7 @@ import "server-only";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { env } from "@/lib/config";
 import { normalizeShopDomain } from "./client";
+import { exchangeClientCredentials, type ExchangedToken } from "./oauth";
 
 /**
  * Session-only Shopify credentials. A token typed into the app is never written to disk: it is
@@ -22,6 +23,7 @@ export interface ShopifyCredentials {
 const g = globalThis as unknown as {
   __storeforgeSessionKey?: Buffer;
   __storeforgeVault?: Map<string, { creds: ShopifyCredentials; expires: number }>;
+  __storeforgeEnvToken?: { key: string; token: ExchangedToken };
 };
 
 function key(): Buffer {
@@ -31,10 +33,17 @@ function key(): Buffer {
   return g.__storeforgeSessionKey;
 }
 
-export function sealCredentials(domain: string, token: string, now = Date.now()): string {
+/** `tokenExpiresAt`: when the token itself stops working (24 h for Dev Dashboard apps). */
+export function sealCredentials(
+  domain: string,
+  token: string,
+  now = Date.now(),
+  tokenExpiresAt?: number,
+): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key(), iv);
-  const plain = Buffer.from(JSON.stringify({ d: domain, t: token, e: now + SESSION_TTL_MS }));
+  const expires = Math.min(now + SESSION_TTL_MS, tokenExpiresAt ?? Infinity);
+  const plain = Buffer.from(JSON.stringify({ d: domain, t: token, e: expires }));
   const enc = Buffer.concat([cipher.update(plain), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), enc]).toString("base64url");
 }
@@ -64,23 +73,53 @@ function readCookie(req: Request, name: string): string | null {
   return null;
 }
 
-/** Credentials from server env vars, if both are set. */
-export function envCredentials(): ShopifyCredentials | null {
+/** True when the server's own settings name a store and a way to authenticate to it. */
+export function envConfigured() {
   const e = env();
-  if (!e.SHOPIFY_STORE_DOMAIN || !e.SHOPIFY_ADMIN_ACCESS_TOKEN) return null;
+  return Boolean(
+    e.SHOPIFY_STORE_DOMAIN &&
+    (e.SHOPIFY_ADMIN_ACCESS_TOKEN || (e.SHOPIFY_CLIENT_ID && e.SHOPIFY_CLIENT_SECRET)),
+  );
+}
+
+const REFRESH_MARGIN_MS = 10 * 60 * 1000;
+
+/**
+ * Credentials from server env vars: a store plus either a Dev Dashboard app's Client ID and
+ * secret (exchanged for a 24-hour token, cached in memory and renewed before it expires) or a
+ * ready-made Admin API token.
+ */
+export async function envCredentials(
+  opts: { fetchImpl?: typeof fetch } = {},
+): Promise<ShopifyCredentials | null> {
+  const e = env();
+  if (!e.SHOPIFY_STORE_DOMAIN) return null;
+  let domain: string;
   try {
-    return {
-      domain: normalizeShopDomain(e.SHOPIFY_STORE_DOMAIN),
-      token: e.SHOPIFY_ADMIN_ACCESS_TOKEN,
-      source: "env",
-    };
+    domain = normalizeShopDomain(e.SHOPIFY_STORE_DOMAIN);
   } catch {
     return null;
   }
+  if (e.SHOPIFY_CLIENT_ID && e.SHOPIFY_CLIENT_SECRET) {
+    const cacheKey = `${domain}|${e.SHOPIFY_CLIENT_ID}`;
+    const cached = g.__storeforgeEnvToken;
+    if (cached?.key === cacheKey && cached.token.expiresAt - REFRESH_MARGIN_MS > Date.now())
+      return { domain, token: cached.token.token, source: "env" };
+    const token = await exchangeClientCredentials({
+      domain,
+      clientId: e.SHOPIFY_CLIENT_ID,
+      clientSecret: e.SHOPIFY_CLIENT_SECRET,
+      fetchImpl: opts.fetchImpl,
+    });
+    g.__storeforgeEnvToken = { key: cacheKey, token };
+    return { domain, token: token.token, source: "env" };
+  }
+  if (!e.SHOPIFY_ADMIN_ACCESS_TOKEN) return null;
+  return { domain, token: e.SHOPIFY_ADMIN_ACCESS_TOKEN, source: "env" };
 }
 
 /** The session cookie wins over env vars, so a merchant can push to a store of their choice. */
-export function resolveCredentials(req: Request): ShopifyCredentials | null {
+export async function resolveCredentials(req: Request): Promise<ShopifyCredentials | null> {
   const sealed = readCookie(req, SHOPIFY_COOKIE);
   const fromCookie = sealed ? openCredentials(sealed) : null;
   return fromCookie ?? envCredentials();
@@ -107,10 +146,13 @@ export function stashForJob(projectId: string, creds: ShopifyCredentials) {
   vault().set(projectId, { creds, expires: Date.now() + 30 * 60 * 1000 });
 }
 
-export function credentialsForJob(projectId: string, domain: string): ShopifyCredentials | null {
+export async function credentialsForJob(
+  projectId: string,
+  domain: string,
+): Promise<ShopifyCredentials | null> {
   const v = vault().get(projectId);
   if (v && v.expires > Date.now() && v.creds.domain === domain) return v.creds;
-  const fromEnv = envCredentials();
+  const fromEnv = await envCredentials();
   return fromEnv && fromEnv.domain === domain ? fromEnv : null;
 }
 

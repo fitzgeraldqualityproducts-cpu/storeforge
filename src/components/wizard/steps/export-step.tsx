@@ -25,6 +25,7 @@ import { StorePreviewDialog, StorePreviewPanel } from "../preview-panel";
 import { EmptyState, StepShell } from "../step-shell";
 import { PreflightCard, StoreReadyCard, SupplierDisclaimer } from "./preflight";
 import { ShopifyPushCard } from "./shopify-push";
+import { StoreDetailsCard } from "./store-details";
 
 const EXPORT_JOBS = ["export_bundle"];
 
@@ -89,74 +90,83 @@ function BundleCard() {
           <FileArchiveIcon className="size-5" aria-hidden="true" /> Download bundle (ZIP)
         </CardTitle>
         <CardDescription>
-          Product CSV, images, pages, policies, collections, menus, Dawn theme files, brand kit and
-          a step-by-step import guide.
+          A ready-to-upload theme with your brand, homepage and product page, plus the product CSV,
+          images, pages, policies, menus and a step-by-step import guide.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-5">
-        <fieldset className="grid gap-2">
-          <legend className="mb-2 text-sm font-medium">Product images</legend>
-          <div className="grid gap-2 md:grid-cols-2">
-            <Choice
-              name="image-mode"
-              value="upload_after"
-              current={opts.imageMode}
-              onChange={(imageMode) => setOpts((o) => ({ ...o, imageMode }))}
-              title="Upload images after import"
-            >
-              The CSV has no image links. You upload the photos in Shopify using the included
-              mapping file. Works everywhere.
-            </Choice>
-            <Choice
-              name="image-mode"
-              value="public_url"
-              current={opts.imageMode}
-              onChange={(imageMode) => setOpts((o) => ({ ...o, imageMode }))}
-              title="Public URL mode"
-            >
-              The CSV links to images at {publicBase}
-              {caps.publicImageBaseUrl ? "" : " (token-protected links that expire after 24 hours)"}
-              . Shopify downloads them during import.
-            </Choice>
+        <details className="rounded-md border bg-background p-3 text-sm">
+          <summary className="cursor-pointer font-medium">
+            Options (the defaults work for most stores)
+          </summary>
+          <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-5">
+            <fieldset className="grid gap-2">
+              <legend className="mb-2 text-sm font-medium">Product images</legend>
+              <div className="grid gap-2 md:grid-cols-2">
+                <Choice
+                  name="image-mode"
+                  value="upload_after"
+                  current={opts.imageMode}
+                  onChange={(imageMode) => setOpts((o) => ({ ...o, imageMode }))}
+                  title="Upload images after import"
+                >
+                  The CSV has no image links. You upload the photos in Shopify using the included
+                  mapping file. Works everywhere.
+                </Choice>
+                <Choice
+                  name="image-mode"
+                  value="public_url"
+                  current={opts.imageMode}
+                  onChange={(imageMode) => setOpts((o) => ({ ...o, imageMode }))}
+                  title="Public URL mode"
+                >
+                  The CSV links to images at {publicBase}
+                  {caps.publicImageBaseUrl
+                    ? ""
+                    : " (token-protected links that expire after 24 hours)"}
+                  . Shopify downloads them during import.
+                </Choice>
+              </div>
+            </fieldset>
+            {unreachable ? (
+              <Alert variant="warning">
+                <AlertTriangleIcon aria-hidden="true" />
+                <AlertTitle>Shopify can&apos;t reach this computer</AlertTitle>
+                <AlertDescription>
+                  The app runs at {caps.appBaseUrl}, so image links won&apos;t work from Shopify.
+                  Deploy the app or expose it with a tunnel (and set APP_BASE_URL), set
+                  PUBLIC_IMAGE_BASE_URL to where you host the images, or upload images after import.
+                  Pushing straight to Shopify is the most reliable way to get images in.
+                </AlertDescription>
+              </Alert>
+            ) : null}
+            <fieldset className="grid gap-2">
+              <legend className="mb-2 text-sm font-medium">CSV column names</legend>
+              <div className="grid gap-2 md:grid-cols-2">
+                <Choice
+                  name="csv-format"
+                  value="current"
+                  current={opts.csvFormat}
+                  onChange={(csvFormat) => setOpts((o) => ({ ...o, csvFormat }))}
+                  title="Current Shopify template"
+                >
+                  &quot;URL handle&quot;, &quot;Description&quot;, &quot;Price&quot;… as in
+                  Shopify&apos;s template today.
+                </Choice>
+                <Choice
+                  name="csv-format"
+                  value="legacy"
+                  current={opts.csvFormat}
+                  onChange={(csvFormat) => setOpts((o) => ({ ...o, csvFormat }))}
+                  title="Classic template"
+                >
+                  &quot;Handle&quot;, &quot;Body (HTML)&quot;, &quot;Variant Price&quot;… Try this
+                  if Shopify asks you to choose column headings.
+                </Choice>
+              </div>
+            </fieldset>
           </div>
-        </fieldset>
-        {unreachable ? (
-          <Alert variant="warning">
-            <AlertTriangleIcon aria-hidden="true" />
-            <AlertTitle>Shopify can&apos;t reach this computer</AlertTitle>
-            <AlertDescription>
-              The app runs at {caps.appBaseUrl}, so image links won&apos;t work from Shopify. Deploy
-              the app or expose it with a tunnel (and set APP_BASE_URL), set PUBLIC_IMAGE_BASE_URL
-              to where you host the images, or upload images after import. Pushing straight to
-              Shopify is the most reliable way to get images in.
-            </AlertDescription>
-          </Alert>
-        ) : null}
-        <fieldset className="grid gap-2">
-          <legend className="mb-2 text-sm font-medium">CSV column names</legend>
-          <div className="grid gap-2 md:grid-cols-2">
-            <Choice
-              name="csv-format"
-              value="current"
-              current={opts.csvFormat}
-              onChange={(csvFormat) => setOpts((o) => ({ ...o, csvFormat }))}
-              title="Current Shopify template"
-            >
-              &quot;URL handle&quot;, &quot;Description&quot;, &quot;Price&quot;… as in
-              Shopify&apos;s template today.
-            </Choice>
-            <Choice
-              name="csv-format"
-              value="legacy"
-              current={opts.csvFormat}
-              onChange={(csvFormat) => setOpts((o) => ({ ...o, csvFormat }))}
-              title="Classic template"
-            >
-              &quot;Handle&quot;, &quot;Body (HTML)&quot;, &quot;Variant Price&quot;… Try this if
-              Shopify asks you to choose column headings.
-            </Choice>
-          </div>
-        </fieldset>
+        </details>
         <div className="flex flex-wrap items-center gap-3">
           <Button
             variant="ember"
@@ -164,7 +174,7 @@ function BundleCard() {
             onClick={() => start.mutate({ path: "export/bundle", body: opts })}
           >
             {running ? <Loader2Icon className="animate-spin" /> : <PackageIcon />}
-            Build bundle
+            Build my download
           </Button>
           {job ? (
             <p className="text-sm text-muted-foreground" aria-live="polite">
@@ -388,22 +398,23 @@ export function ExportStep() {
     <StepShell
       step="export"
       jobTypes={EXPORT_JOBS}
-      description="Download everything as a ZIP for Shopify's importers, push straight to your store, or copy individual pieces."
+      description="Check the preview, add your store details, then push straight to Shopify or download everything as a ZIP."
     >
       {ready ? (
         <>
           <StoreReadyCard />
           {content && <StorePreviewCard content={content} />}
+          <StoreDetailsCard />
           <PreflightCard />
-          <SupplierDisclaimer />
+          <ShopifyPushCard />
           <BundleCard />
           <ExportsCard exports={view.exports} />
-          <ShopifyPushCard />
+          <SupplierDisclaimer />
           <CopyCard />
         </>
       ) : (
         <EmptyState icon={PackageIcon} title="Nothing to export yet">
-          Finish the product listing and store content first, or use Generate everything.
+          Finish the product listing and store content first, or use Rebuild everything.
         </EmptyState>
       )}
     </StepShell>

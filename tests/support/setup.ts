@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
+import { writeMiniDawn } from "./mini-dawn";
 
 // Each test run gets an isolated data directory + SQLite database.
 const root = path.resolve(__dirname, "..", ".tmp", `run-${process.pid}`);
@@ -14,6 +15,9 @@ process.env.FONT_DOWNLOADS = "off";
 process.env.ANTHROPIC_API_KEY = "";
 process.env.SHOPIFY_STORE_DOMAIN = "";
 process.env.SHOPIFY_ADMIN_ACCESS_TOKEN = "";
+process.env.SHOPIFY_CLIENT_ID = "";
+process.env.SHOPIFY_CLIENT_SECRET = "";
+process.env.SHOPIFY_THEME_SOURCE_URL = writeMiniDawn(root);
 execSync("npx prisma migrate deploy", {
   stdio: "ignore",
   env: { ...process.env },

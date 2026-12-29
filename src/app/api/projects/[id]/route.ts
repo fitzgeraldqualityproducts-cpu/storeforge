@@ -58,8 +58,9 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
 
   if (body.name !== undefined) update.name = body.name;
   if (body.inputs !== undefined) {
-    update.inputs = body.inputs;
-    if (JSON.stringify(body.inputs) !== JSON.stringify(current.inputs)) touch("input");
+    // Store details are saved through their own route; the Step 1 form never changes them.
+    update.inputs = { ...body.inputs, store: current.inputs.store };
+    if (JSON.stringify(update.inputs) !== JSON.stringify(current.inputs)) touch("input");
   }
   if (body.rightsAccepted !== undefined) {
     update.rightsAck = body.rightsAccepted

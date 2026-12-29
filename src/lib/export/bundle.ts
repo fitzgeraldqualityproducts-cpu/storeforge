@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { copyFile, mkdir, stat } from "node:fs/promises";
+import { copyFile, mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ZipArchive } from "archiver";
 import { env } from "@/lib/config";
@@ -19,7 +19,8 @@ import { fromDataRelative, projectDir, toDataRelative } from "@/lib/security/pat
 import { buildProductCsv, imageMappingCsv, type CsvImage } from "./csv";
 import { validateProductCsv } from "./csv-validate";
 import { brandGuide, importReadme, placeholdersDoc } from "./docs";
-import { buildDawnTheme, validateDawnTheme } from "./theme";
+import { buildDawnTheme, serializeTheme, validateDawnTheme } from "./theme";
+import { buildThemeZip, themeZipName } from "./theme-zip";
 
 /** Public image links for "Public URL mode" stay valid this long. */
 export const PUBLIC_LINK_TTL_MS = 24 * 60 * 60 * 1000;
@@ -128,10 +129,23 @@ export async function runExportBundle(ctx: JobContext, rawOptions: unknown = ctx
 
   await ctx.progress("export", at(0.65), "Building Dawn theme files");
   const theme = buildDawnTheme({ brand, content, listing });
-  const themeText = Object.fromEntries(Object.entries(theme).map(([k, v]) => [k, json(v)]));
+  const themeText = serializeTheme(theme);
   const themeCheck = validateDawnTheme(themeText);
+  const storeName = content.settings.storeName || brand.selectedName || project.name;
+  // A complete copy of Dawn with these files already in place: one upload instead of pasting.
+  const themeZip = await buildThemeZip({ files: themeText, storeName }).catch(() => null);
+  const themeZipPath = themeZip ? path.join(dir, themeZipName(storeName)) : null;
+  if (themeZip && themeZipPath) await writeFile(themeZipPath, themeZip);
 
   const issues = [...csvCheck.issues];
+  if (!themeZip)
+    issues.push({
+      level: "warning",
+      check: "theme",
+      message:
+        "The ready-to-upload theme couldn't be built because Dawn couldn't be downloaded. The theme files are still in theme/; the README explains how to apply them by hand.",
+      row: null,
+    });
   if (publicMode && isLocalUrl(baseUrl))
     issues.push({
       level: "warning",
@@ -165,7 +179,6 @@ export async function runExportBundle(ctx: JobContext, rawOptions: unknown = ctx
     theme: themeCheck,
   });
 
-  const storeName = content.settings.storeName || brand.selectedName || project.name;
   const readme = importReadme({
     storeName,
     listing,
@@ -182,6 +195,7 @@ export async function runExportBundle(ctx: JobContext, rawOptions: unknown = ctx
         }
       : null,
     hasLogo: Boolean(brand.logoSvg),
+    themeZipName: themeZipPath ? path.basename(themeZipPath) : null,
   });
 
   const entries: { name: string; data?: string | Buffer; path?: string }[] = [
@@ -220,6 +234,7 @@ export async function runExportBundle(ctx: JobContext, rawOptions: unknown = ctx
     { name: "legal/placeholders-to-fill.md", data: placeholdersDoc(content, listing) },
     { name: "validation-report.json", data: json(report) },
   ];
+  if (themeZipPath) entries.push({ name: path.basename(themeZipPath), path: themeZipPath });
   if (brand.logoSvg) entries.push({ name: "theme/assets/logo.svg", data: brand.logoSvg });
   if (brand.logoPngPath) {
     const png = fromDataRelative(brand.logoPngPath);
@@ -262,5 +277,6 @@ export async function runExportBundle(ctx: JobContext, rawOptions: unknown = ctx
     errors: report.issues.filter((i) => i.level === "error").length,
     warnings: report.issues.filter((i) => i.level === "warning").length,
     bytes: (await stat(zipPath)).size,
+    themeZip: Boolean(themeZip),
   };
 }

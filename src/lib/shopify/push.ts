@@ -1046,7 +1046,13 @@ export async function pushToShopify(
         });
       }
     } catch (err) {
-      finish("theme", { status: "failed", errors: [errorText(err)] });
+      finish("theme", {
+        status: "failed",
+        errors: [
+          errorText(err),
+          "Shopify only lets apps it has approved change themes through the API. Everything else was pushed; to add the theme, download the bundle and upload its theme ZIP under Online Store → Themes → Add theme → Upload zip file.",
+        ],
+      });
     }
     await save("theme");
   }

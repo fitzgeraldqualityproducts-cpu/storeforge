@@ -25,9 +25,33 @@ export const ProjectContext = z.object({
 });
 export type ProjectContext = z.infer<typeof ProjectContext>;
 
+/**
+ * Business details that fill the [PLACEHOLDERS] in pages and policies. Empty until the merchant
+ * saves them; nothing here is ever guessed on their behalf.
+ */
+export const StoreDetails = z.object({
+  supportEmail: z.string().max(200).default(""),
+  businessName: z.string().max(120).default(""),
+  businessAddress: z.string().max(300).default(""),
+  shippingOrigin: z.string().max(100).default(""),
+  /** A full phrase, e.g. "1–2 business days". */
+  processingTime: z.string().max(60).default(""),
+  /** A full phrase, e.g. "5–8 business days". */
+  deliveryTime: z.string().max(60).default(""),
+  /** Number of days, e.g. "30". */
+  returnWindowDays: z.string().max(10).default(""),
+  /** Order value for free shipping, e.g. "50"; empty when there's no such offer. */
+  freeShippingOver: z.string().max(20).default(""),
+  /** Governing law for the terms, e.g. "California, United States". */
+  jurisdiction: z.string().max(120).default(""),
+  phone: z.string().max(40).default(""),
+});
+export type StoreDetails = z.infer<typeof StoreDetails>;
+
 export const ProjectInputs = z.object({
   urls: z.array(z.string().url()).max(3).default([]),
   context: ProjectContext.default(ProjectContext.parse({})),
+  store: StoreDetails.default(StoreDetails.parse({})),
 });
 export type ProjectInputs = z.infer<typeof ProjectInputs>;
 

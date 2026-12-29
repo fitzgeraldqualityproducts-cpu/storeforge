@@ -10,7 +10,8 @@ import {
   SHOPIFY_CSV_HEADERS_LEGACY,
 } from "@/lib/export/csv-format";
 import { validateProductCsv } from "@/lib/export/csv-validate";
-import { buildDawnTheme, validateDawnTheme } from "@/lib/export/theme";
+import { buildDawnTheme, serializeTheme, validateDawnTheme } from "@/lib/export/theme";
+import { overlayTheme } from "@/lib/export/theme-zip";
 import { getProject } from "@/lib/db/projects";
 import type { JobContext } from "@/lib/jobs/runner";
 import { prisma } from "@/lib/db/client";
@@ -268,18 +269,42 @@ describe("Dawn theme files", () => {
       content: project.content!,
       listing: project.listing,
     });
-    const text = Object.fromEntries(Object.entries(theme).map(([k, v]) => [k, JSON.stringify(v)]));
+    const text = serializeTheme(theme);
     expect(validateDawnTheme(text)).toEqual({ ok: true, issues: [] });
 
     const index = theme["templates/index.json"];
     expect(index.order).toEqual([
       "hero",
-      "featured_product",
-      "benefits",
-      "faq",
       "trust_badges",
+      "benefits",
+      "featured_product",
+      "faq",
       "newsletter",
     ]);
+    // The hero shows the product's own photo, so a fresh theme never opens on an empty banner.
+    expect(index.sections.hero!.type).toBe("storeforge-hero");
+    expect(index.sections.hero!.settings.product).toBe(project.listing!.handle);
+    expect(text["sections/storeforge-hero.liquid"]).toMatch(/{% schema %}[\s\S]+{% endschema %}/);
+
+    // Product page: trust row and shipping/returns answers by the buy button, then benefits + FAQ.
+    const product = theme["templates/product.json"];
+    expect(product.order).toEqual(["main", "benefits", "faq", "related-products"]);
+    const main = product.sections.main!;
+    expect(main.type).toBe("main-product");
+    expect(main.block_order).toEqual([
+      "vendor",
+      "title",
+      "price",
+      "variant_picker",
+      "quantity_selector",
+      "buy_buttons",
+      "trust",
+      "description",
+      "shipping",
+      "returns",
+    ]);
+    expect(main.blocks!.trust!.settings.icon_1).toBe("truck");
+    expect(main.blocks!.returns!.settings.content).toMatch(/^<p>.*return/i);
     expect(index.sections.featured_product!.settings.product).toBe(project.listing!.handle);
     expect(Object.keys(index.sections.faq!.blocks!)).toHaveLength(10);
     // No fabricated social proof anywhere in the theme.
@@ -290,7 +315,7 @@ describe("Dawn theme files", () => {
     expect(schemes["scheme-1"]!.settings.background).toBe(project.brandKit!.palette!.background);
 
     const broken = structuredClone(index);
-    broken.sections.hero!.settings.image_height = "huge";
+    broken.sections.hero!.settings.media_position = "top";
     broken.sections.faq!.settings.padding_top = 37;
     broken.sections.newsletter!.blocks!.paragraph!.settings.text = "no block tag";
     broken.sections.benefits!.type = "made-up";
@@ -300,11 +325,21 @@ describe("Dawn theme files", () => {
     });
     expect(res.ok).toBe(false);
     const all = res.issues.join("\n");
-    expect(all).toMatch(/image_height/);
+    expect(all).toMatch(/media_position/);
     expect(all).toMatch(/padding_top/);
     expect(all).toMatch(/rich text/);
     expect(all).toMatch(/made-up/);
     expect(all).toMatch(/invalid JSON/);
+  });
+});
+
+describe("theme ZIP", () => {
+  it("rejects an archive that isn't a theme", () => {
+    const zip = new AdmZip();
+    zip.addFile("notes/readme.txt", Buffer.from("hello"));
+    expect(() => overlayTheme(zip.toBuffer(), { "templates/index.json": "{}" })).toThrow(
+      /doesn't look like a Shopify theme/,
+    );
   });
 });
 
@@ -317,6 +352,8 @@ describe("export bundle", () => {
     "collections/collections.json",
     "navigation/menus.json",
     "theme/templates/index.json",
+    "theme/templates/product.json",
+    "theme/sections/storeforge-hero.liquid",
     "theme/config/settings_data.json",
     "theme/assets/logo.svg",
     "brand/brand-kit.json",
@@ -368,6 +405,23 @@ describe("export bundle", () => {
     expect(report.ok).toBe(true);
     expect(report.theme.ok).toBe(true);
     expect(zip.readAsText("README-IMPORT-STEPS.md")).toMatch(/Media/);
+
+    // The ready-to-upload theme: Dawn with our files, theme folders at the top level.
+    const themeName = names.find((n) => /^[a-z0-9-]+-theme\.zip$/.test(n));
+    expect(themeName).toBeDefined();
+    expect(res.themeZip).toBe(true);
+    const themeZip = new AdmZip(zip.readFile(themeName!)!);
+    const themeNames = themeZip.getEntries().map((e) => e.entryName);
+    expect(themeNames).toContain("layout/theme.liquid");
+    expect(themeNames).toContain("sections/storeforge-hero.liquid");
+    expect(themeNames.every((n) => !n.startsWith("dawn-"))).toBe(true);
+    expect(themeNames).not.toContain("README.md");
+    expect(JSON.parse(themeZip.readAsText("templates/index.json")).sections.hero.type).toBe(
+      "storeforge-hero",
+    );
+    expect(zip.readAsText("README-IMPORT-STEPS.md")).toContain(
+      `Upload zip file** and choose \`${themeName}\``,
+    );
     expect(zip.readAsText("legal/placeholders-to-fill.md")).toMatch(/\[SUPPORT EMAIL\]/);
     expect((await getProject(p.id)).status).toBe("exported");
   });

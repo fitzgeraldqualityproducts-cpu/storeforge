@@ -61,11 +61,11 @@ describe("store content (fixture mode)", () => {
     expect(c.pages.map((x) => x.handle)).toEqual(REQUIRED_PAGES.map((r) => r.handle));
     expect(c.homepageSections.map((s) => s.type)).toEqual([
       "hero",
-      "featured_product",
+      "trust_badges",
       "benefits",
+      "featured_product",
       "social_proof",
       "faq",
-      "trust_badges",
       "newsletter",
     ]);
     const hero = c.homepageSections.find((s) => s.type === "hero");

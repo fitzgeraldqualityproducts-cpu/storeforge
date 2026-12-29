@@ -4,6 +4,7 @@ import {
   AlertTriangleIcon,
   CheckCircle2Icon,
   CircleDashedIcon,
+  ClipboardCopyIcon,
   ExternalLinkIcon,
   KeyRoundIcon,
   Loader2Icon,
@@ -50,6 +51,10 @@ interface SessionInfo {
   domain: string | null;
   source: "session" | "env" | null;
   shopName?: string;
+  /** Scopes the installed app is missing (Dev Dashboard apps report what was granted). */
+  missingScopes?: string[];
+  /** Why the server's own Shopify settings couldn't connect. */
+  problem?: string | null;
 }
 
 /** The push job's result payload (see runShopifyPush). */
@@ -65,44 +70,65 @@ function jobResult(job: JobView | null): PushJobResult | null {
   return r && typeof r === "object" && "result" in r ? r : null;
 }
 
+const ALL_SCOPES = [...REQUIRED_SCOPES, ...POLICY_SCOPES].join(",");
+
 export function CustomAppGuide() {
+  const copyScopes = async () => {
+    try {
+      await navigator.clipboard.writeText(ALL_SCOPES);
+      toast.success("Scopes copied");
+    } catch {
+      toast.error("Couldn't copy. Select the text and copy it by hand.");
+    }
+  };
   return (
     <details className="rounded-md border bg-background p-3 text-sm">
       <summary className="cursor-pointer font-medium">
-        How to get an Admin API access token (custom app)
+        How to get your Client ID and secret (about 3 minutes, once per store)
       </summary>
       <ol className="mt-3 grid list-decimal gap-1.5 pl-5 text-muted-foreground">
         <li>
-          In your Shopify admin, open{" "}
-          <strong>Settings → Apps and sales channels → Develop apps</strong>. If asked, click{" "}
-          <strong>Allow custom app development</strong>.
+          Open{" "}
+          <a
+            className="font-medium text-foreground underline underline-offset-2"
+            href="https://dev.shopify.com/dashboard"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Shopify&apos;s Dev Dashboard
+          </a>{" "}
+          signed in with the same account that owns your store. (In the Shopify admin it&apos;s
+          under <strong>Settings → Apps → Develop apps</strong>.)
         </li>
         <li>
-          Click <strong>Create an app</strong>, name it (e.g. &quot;StoreForge&quot;) and choose
-          yourself as the developer.
+          Click <strong>Create app → Start from Dev Dashboard</strong>, name it
+          &quot;StoreForge&quot; and click <strong>Create</strong>.
         </li>
         <li>
-          Open <strong>Configuration → Admin API integration → Configure</strong> and tick these
-          scopes:
-          <code className="mt-1 block rounded bg-muted px-2 py-1 text-xs break-words">
-            {REQUIRED_SCOPES.join(", ")}
-          </code>
-          To write Settings → Policies directly, also tick{" "}
-          <code className="text-xs">{POLICY_SCOPES.join(", ")}</code> (without them, policies are
-          saved as hidden pages).
+          On the app&apos;s <strong>Versions</strong> page, paste this into <strong>Scopes</strong>{" "}
+          and click <strong>Release</strong>:
+          <span className="mt-1 flex items-start gap-2">
+            <code className="block flex-1 rounded bg-muted px-2 py-1 text-xs break-all">
+              {ALL_SCOPES}
+            </code>
+            <Button type="button" size="xs" variant="outline" onClick={copyScopes}>
+              <ClipboardCopyIcon /> Copy
+            </Button>
+          </span>
         </li>
         <li>
-          Save, then open <strong>API credentials → Install app</strong>.
+          Click <strong>Install app</strong>, pick your store and confirm.
         </li>
         <li>
-          Under <strong>Admin API access token</strong>, click <strong>Reveal token once</strong>{" "}
-          and copy it (it starts with <code className="text-xs">shpat_</code>). Shopify only shows
-          it once.
+          Open the app&apos;s <strong>Settings</strong> page and copy the <strong>Client ID</strong>{" "}
+          and <strong>Client secret</strong> into the boxes above.
         </li>
       </ol>
       <p className="mt-2 text-xs text-muted-foreground">
-        StoreForge keeps the token only for this browser session (encrypted cookie and server
-        memory). It&apos;s never saved to disk or logged.
+        StoreForge swaps them for a 24-hour access token and keeps only that token, for this browser
+        session (encrypted cookie and server memory). The secret is never stored or logged. The app
+        and the store must belong to the same Shopify organization, which they do when you create
+        the app from your store&apos;s own account.
       </p>
     </details>
   );
@@ -110,21 +136,29 @@ export function CustomAppGuide() {
 
 function ConnectForm({ onConnected }: { onConnected: (s: SessionInfo) => void }) {
   const [domain, setDomain] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [secret, setSecret] = useState("");
   const [token, setToken] = useState("");
+  const [legacy, setLegacy] = useState(false);
   const id = useId();
   const connect = useMutation({
     mutationFn: () =>
       api<SessionInfo>("/api/shopify/session", {
         method: "POST",
-        json: { storeDomain: domain, accessToken: token },
+        json: legacy
+          ? { storeDomain: domain, accessToken: token }
+          : { storeDomain: domain, clientId, clientSecret: secret },
       }),
     onSuccess: (s) => {
       setToken("");
+      setSecret("");
       toast.success(`Connected to ${s.shopName ?? s.domain}`);
       onConnected(s);
     },
     onError: (e) => toast.error("Couldn't connect", { description: describeError(e) }),
   });
+  const ready =
+    Boolean(domain) && (legacy ? token.length >= 10 : clientId.length >= 8 && secret.length >= 8);
   return (
     <form
       className="grid gap-3"
@@ -133,7 +167,7 @@ function ConnectForm({ onConnected }: { onConnected: (s: SessionInfo) => void })
         connect.mutate();
       }}
     >
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-3">
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-domain`}>Store address</Label>
           <Input
@@ -145,25 +179,62 @@ function ConnectForm({ onConnected }: { onConnected: (s: SessionInfo) => void })
             required
           />
         </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-token`}>Admin API access token</Label>
-          <Input
-            id={`${id}-token`}
-            type="password"
-            placeholder="shpat_…"
-            autoComplete="off"
-            spellCheck={false}
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            required
-          />
-        </div>
+        {legacy ? (
+          <div className="grid gap-1.5 md:col-span-2">
+            <Label htmlFor={`${id}-token`}>Admin API access token</Label>
+            <Input
+              id={`${id}-token`}
+              type="password"
+              placeholder="shpat_…"
+              autoComplete="off"
+              spellCheck={false}
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              required
+            />
+          </div>
+        ) : (
+          <>
+            <div className="grid gap-1.5">
+              <Label htmlFor={`${id}-client-id`}>Client ID</Label>
+              <Input
+                id={`${id}-client-id`}
+                autoComplete="off"
+                spellCheck={false}
+                value={clientId}
+                onChange={(e) => setClientId(e.target.value)}
+                required
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor={`${id}-secret`}>Client secret</Label>
+              <Input
+                id={`${id}-secret`}
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={secret}
+                onChange={(e) => setSecret(e.target.value)}
+                required
+              />
+            </div>
+          </>
+        )}
       </div>
-      <div>
-        <Button type="submit" disabled={connect.isPending || !domain || token.length < 10}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" disabled={connect.isPending || !ready}>
           {connect.isPending ? <Loader2Icon className="animate-spin" /> : <KeyRoundIcon />}
-          Connect for this session
+          Connect store
         </Button>
+        <button
+          type="button"
+          className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          onClick={() => setLegacy((v) => !v)}
+        >
+          {legacy
+            ? "Use a Client ID and secret instead"
+            : "I have an access token from an older custom app (shpat_…)"}
+        </button>
       </div>
     </form>
   );
@@ -284,6 +355,8 @@ export function ShopifyPushCard() {
   const [includeTheme, setIncludeTheme] = useState(false);
   const [themeId, setThemeId] = useState<string>("");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // "Push" runs a fresh check first; the confirmation opens when that check comes back.
+  const [pushCheck, setPushCheck] = useState<string | null>(null);
   const session = useQuery({
     queryKey: SESSION_KEY,
     queryFn: () => api<SessionInfo>("/api/shopify/session"),
@@ -317,6 +390,30 @@ export function ShopifyPushCard() {
   });
   const run = (extra: Partial<ShopifyPushRequest>) =>
     start.mutate({ path: "export/shopify", body: body(extra) });
+  const freshCheck =
+    pushCheck != null &&
+    pushCheck !== "starting" &&
+    !running &&
+    last?.id === pushCheck &&
+    last.status === "succeeded" &&
+    dryRun != null;
+  const checkDone = pushCheck != null && last?.id === pushCheck && !running;
+  const checking = pushCheck != null && !checkDone;
+  const dialogOpen = confirmOpen || freshCheck;
+  const closeDialog = () => {
+    setConfirmOpen(false);
+    setPushCheck(null);
+  };
+  const startPush = () => {
+    setPushCheck("starting");
+    start.mutate(
+      { path: "export/shopify", body: body({ dryRun: true }) },
+      {
+        onSuccess: (d) => setPushCheck(d.job.id),
+        onError: () => setPushCheck(null),
+      },
+    );
+  };
 
   return (
     <Card>
@@ -326,8 +423,8 @@ export function ShopifyPushCard() {
         </CardTitle>
         <CardDescription>
           Creates the product (as a draft), images, inventory, collections, pages, policies and
-          menus in your store through the Admin API. Run a dry run first to see exactly what will
-          change.
+          menus in your store. You see exactly what will change and confirm before anything is
+          written.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-5">
@@ -340,8 +437,8 @@ export function ShopifyPushCard() {
               <p className="font-mono text-base font-semibold break-all">{s.domain}</p>
               <p className="text-xs text-muted-foreground">
                 {s.source === "env"
-                  ? "From the server's SHOPIFY_STORE_DOMAIN / SHOPIFY_ADMIN_ACCESS_TOKEN settings."
-                  : "Token kept for this browser session only."}
+                  ? "From the server's Shopify settings."
+                  : "Connected for this browser session only."}
               </p>
             </div>
             {s.source === "session" ? (
@@ -356,81 +453,108 @@ export function ShopifyPushCard() {
             ) : null}
           </div>
         ) : (
-          <ConnectForm onConnected={(info) => qc.setQueryData(SESSION_KEY, info)} />
+          <>
+            {s?.problem ? (
+              <Alert variant="warning">
+                <AlertTriangleIcon aria-hidden="true" />
+                <AlertTitle>The server&apos;s Shopify settings didn&apos;t connect</AlertTitle>
+                <AlertDescription>{s.problem}</AlertDescription>
+              </Alert>
+            ) : null}
+            <ConnectForm onConnected={(info) => qc.setQueryData(SESSION_KEY, info)} />
+            <CustomAppGuide />
+          </>
         )}
-        <CustomAppGuide />
+        {s?.connected && s.missingScopes?.length ? (
+          <Alert variant="warning">
+            <AlertTriangleIcon aria-hidden="true" />
+            <AlertTitle>The app is missing some permissions</AlertTitle>
+            <AlertDescription>
+              Steps that need <code className="text-xs">{s.missingScopes.join(", ")}</code> will
+              fail. Add them to a new version of the app in the Dev Dashboard, approve the update in
+              your store, then disconnect and connect again.
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
         {s?.connected ? (
           <>
-            <fieldset className="grid gap-3">
-              <legend className="mb-1 text-sm font-medium">Theme (optional)</legend>
-              <div className="flex items-start gap-2">
-                <Checkbox
-                  id="push-theme"
-                  checked={includeTheme}
-                  onCheckedChange={(v) => setIncludeTheme(v === true)}
-                />
-                <Label htmlFor="push-theme" className="grid gap-0.5 font-normal">
-                  <span className="text-sm font-medium">
-                    Also write the Dawn theme files to an unpublished theme
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    Your live theme is never changed. Preview the theme in Shopify and publish it
-                    yourself.
-                  </span>
-                </Label>
-              </div>
-              {includeTheme ? (
-                <div className="grid gap-1.5 md:max-w-md">
-                  <Label htmlFor="push-theme-target">Write the theme files to</Label>
-                  <select
-                    id="push-theme-target"
-                    className="h-9 rounded-md border bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                    value={themeId}
-                    onChange={(e) => setThemeId(e.target.value)}
-                  >
-                    <option value="">A new copy of Dawn (installed from GitHub)</option>
-                    {themes.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({t.role.toLowerCase()})
-                      </option>
-                    ))}
-                  </select>
-                  {!themes.length ? (
-                    <p className="text-xs text-muted-foreground">
-                      Run a dry run to list your unpublished themes.
-                    </p>
-                  ) : null}
+            <details className="rounded-md border bg-background p-3 text-sm">
+              <summary className="cursor-pointer font-medium">
+                Advanced: install the theme through the API
+              </summary>
+              <p className="mt-2 mb-3 text-xs text-muted-foreground">
+                Shopify only lets apps it has approved change themes, so for most stores this step
+                fails. The reliable way takes a minute: download the bundle below and upload its
+                theme ZIP in Online Store → Themes → Add theme → Upload zip file.
+              </p>
+              <fieldset className="grid gap-3">
+                <legend className="sr-only">Theme</legend>
+                <div className="flex items-start gap-2">
+                  <Checkbox
+                    id="push-theme"
+                    checked={includeTheme}
+                    onCheckedChange={(v) => setIncludeTheme(v === true)}
+                  />
+                  <Label htmlFor="push-theme" className="grid gap-0.5 font-normal">
+                    <span className="text-sm font-medium">
+                      Also write the Dawn theme files to an unpublished theme
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Your live theme is never changed. Preview the theme in Shopify and publish it
+                      yourself.
+                    </span>
+                  </Label>
                 </div>
-              ) : null}
-            </fieldset>
+                {includeTheme ? (
+                  <div className="grid gap-1.5 md:max-w-md">
+                    <Label htmlFor="push-theme-target">Write the theme files to</Label>
+                    <select
+                      id="push-theme-target"
+                      className="h-9 rounded-md border bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      value={themeId}
+                      onChange={(e) => setThemeId(e.target.value)}
+                    >
+                      <option value="">A new copy of Dawn (installed from GitHub)</option>
+                      {themes.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({t.role.toLowerCase()})
+                        </option>
+                      ))}
+                    </select>
+                    {!themes.length ? (
+                      <p className="text-xs text-muted-foreground">
+                        Use &quot;Dry run only&quot; to list your unpublished themes.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </fieldset>
+            </details>
 
             <div className="flex flex-wrap items-center gap-3">
               <Button
-                variant="outline"
-                disabled={running || start.isPending}
-                onClick={() => run({ dryRun: true })}
+                variant="ember"
+                disabled={running || start.isPending || !view.preflight.ok}
+                onClick={startPush}
               >
-                {running && lastWasDry ? (
-                  <Loader2Icon className="animate-spin" />
-                ) : (
-                  <SearchCheckIcon />
-                )}
-                Dry run (changes nothing)
+                {checking ? <Loader2Icon className="animate-spin" /> : <UploadCloudIcon />}
+                {checking ? "Checking your store…" : "Push to Shopify"}
               </Button>
               <Button
-                variant="ember"
-                disabled={running || start.isPending || !dryRun || !view.preflight.ok}
-                onClick={() => setConfirmOpen(true)}
+                variant="outline"
+                disabled={running || start.isPending}
+                onClick={() => {
+                  setPushCheck(null);
+                  run({ dryRun: true });
+                }}
               >
-                <UploadCloudIcon /> Push to Shopify…
+                <SearchCheckIcon /> Dry run only
               </Button>
               {!view.preflight.ok ? (
                 <p className="text-xs text-muted-foreground">
-                  Fix the pre-flight checklist before pushing.
+                  Finish the items marked &quot;to fix&quot; in the checklist above first.
                 </p>
-              ) : !dryRun && !running ? (
-                <p className="text-xs text-muted-foreground">Run a dry run for this store first.</p>
               ) : null}
               {running && last ? (
                 <p className="text-sm text-muted-foreground" aria-live="polite">
@@ -508,7 +632,10 @@ export function ShopifyPushCard() {
         ) : null}
       </CardContent>
 
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <Dialog
+        open={dialogOpen}
+        onOpenChange={(open) => (open ? setConfirmOpen(true) : closeDialog())}
+      >
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>Push to this store?</DialogTitle>
@@ -539,14 +666,14 @@ export function ShopifyPushCard() {
             </ul>
           ) : null}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmOpen(false)}>
+            <Button variant="outline" onClick={closeDialog}>
               Cancel
             </Button>
             <Button
               variant="ember"
               disabled={start.isPending}
               onClick={() => {
-                setConfirmOpen(false);
+                closeDialog();
                 run({ dryRun: false, confirm: true });
               }}
             >

@@ -28,7 +28,7 @@ interface Stage {
 }
 
 /**
- * "Generate everything": every step in order with progress mapped onto one bar.
+ * "Build my store": every step in order with progress mapped onto one bar.
  * extract → analyze → brand → listing → images → content.
  */
 export async function runPipeline(ctx: JobContext, opts: { forceScrape?: boolean } = {}) {

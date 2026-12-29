@@ -16,6 +16,9 @@ const EnvSchema = z.object({
   PUBLIC_IMAGE_BASE_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
   SHOPIFY_STORE_DOMAIN: z.preprocess(emptyToUndefined, z.string().optional()),
   SHOPIFY_ADMIN_ACCESS_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
+  /** A Dev Dashboard app's credentials; exchanged for 24-hour Admin API tokens as needed. */
+  SHOPIFY_CLIENT_ID: z.preprocess(emptyToUndefined, z.string().optional()),
+  SHOPIFY_CLIENT_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
   SHOPIFY_API_VERSION: z.preprocess(
     emptyToUndefined,
     z
@@ -95,7 +98,10 @@ export function publicCapabilities() {
     aiConfigured: isAiConfigured(),
     aiMode: e.AI_MODE,
     model: e.ANTHROPIC_MODEL,
-    shopifyEnvConfigured: Boolean(e.SHOPIFY_STORE_DOMAIN && e.SHOPIFY_ADMIN_ACCESS_TOKEN),
+    shopifyEnvConfigured: Boolean(
+      e.SHOPIFY_STORE_DOMAIN &&
+      (e.SHOPIFY_ADMIN_ACCESS_TOKEN || (e.SHOPIFY_CLIENT_ID && e.SHOPIFY_CLIENT_SECRET)),
+    ),
     shopifyEnvDomain: e.SHOPIFY_STORE_DOMAIN ?? null,
     shopifyApiVersion: e.SHOPIFY_API_VERSION,
     removeBgProvider: e.REMOVE_BG_PROVIDER,

@@ -25,7 +25,7 @@ const JOB_LABELS: Record<string, string> = {
   content: "Store content",
   seo: "SEO pass",
   regenerate: "Regeneration",
-  pipeline: "Full pipeline",
+  pipeline: "Store build",
   export_bundle: "Export bundle",
   export_shopify: "Shopify push",
 };
@@ -35,8 +35,12 @@ export const jobLabel = (type: string) => JOB_LABELS[type] ?? type;
  * Subscribes to the project's SSE stream. Keeps a live map of active jobs, refetches the
  * project when jobs finish, and toasts completions/failures.
  */
-export function useProjectEvents(id: string) {
+export function useProjectEvents(id: string, onFinal?: (job: JobView) => void) {
   const qc = useQueryClient();
+  const onFinalRef = useRef(onFinal);
+  useEffect(() => {
+    onFinalRef.current = onFinal;
+  });
   const [jobs, setJobs] = useState<Record<string, JobView>>({});
   const [partials, setPartials] = useState<Record<string, unknown>>({});
   const [connected, setConnected] = useState(false);
@@ -61,6 +65,7 @@ export function useProjectEvents(id: string) {
           void qc.invalidateQueries({ queryKey: projectKey(id) });
           if (job.status === "succeeded") toast.success(`${jobLabel(job.type)} complete`);
           else toast.error(`${jobLabel(job.type)} failed`, { description: job.error ?? undefined });
+          onFinalRef.current?.(job);
         } else if (!final) {
           // Data written mid-job (e.g. pipeline steps) should appear without waiting for the end.
           if (job.percent % 20 === 0) void qc.invalidateQueries({ queryKey: projectKey(id) });

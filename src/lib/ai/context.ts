@@ -63,6 +63,23 @@ export function productFacts(project: ProjectRecord, opts: { includeAnalysis?: b
     `Currency: ${c.currency}; target market: ${c.targetMarket}; copy language: ${c.language}`,
   );
   if (c.notes) ctx.push(`Merchant notes: ${clip(c.notes, 2000)}`);
+  const d = project.inputs.store;
+  const details = [
+    d.supportEmail && `support email ${d.supportEmail}`,
+    d.businessName && `legal business name ${d.businessName}`,
+    d.businessAddress && `business address ${d.businessAddress}`,
+    d.shippingOrigin && `ships from ${d.shippingOrigin}`,
+    d.processingTime && `orders are processed within ${d.processingTime}`,
+    d.deliveryTime && `delivery takes ${d.deliveryTime}`,
+    d.returnWindowDays && `returns accepted within ${d.returnWindowDays} days`,
+    d.freeShippingOver && `free shipping on orders over ${d.freeShippingOver} ${c.currency}`,
+    d.jurisdiction && `governing law: ${d.jurisdiction}`,
+    d.phone && `phone ${d.phone}`,
+  ].filter(Boolean);
+  if (details.length)
+    ctx.push(
+      `Confirmed store details (state these as facts instead of using a placeholder): ${details.join("; ")}`,
+    );
   parts.push(`<source>\nMERCHANT CONTEXT\n${ctx.join("\n")}\n</source>`);
   if (opts.includeAnalysis && project.analysis) {
     const a = project.analysis;

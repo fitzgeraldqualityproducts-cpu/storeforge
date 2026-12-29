@@ -891,6 +891,578 @@
         }
       ]
     },
+    "main-product": {
+      "max_blocks": null,
+      "settings": [
+        {
+          "id": "enable_sticky_info",
+          "type": "checkbox"
+        },
+        {
+          "id": "color_scheme",
+          "type": "color_scheme"
+        },
+        {
+          "id": "media_size",
+          "type": "select",
+          "options": ["small", "medium", "large"]
+        },
+        {
+          "id": "constrain_to_viewport",
+          "type": "checkbox"
+        },
+        {
+          "id": "media_fit",
+          "type": "select",
+          "options": ["contain", "cover"]
+        },
+        {
+          "id": "gallery_layout",
+          "type": "select",
+          "options": ["stacked", "columns", "thumbnail", "thumbnail_slider"]
+        },
+        {
+          "id": "mobile_thumbnails",
+          "type": "select",
+          "options": ["columns", "show", "hide"]
+        },
+        {
+          "id": "media_position",
+          "type": "select",
+          "options": ["left", "right"]
+        },
+        {
+          "id": "image_zoom",
+          "type": "select",
+          "options": ["lightbox", "hover", "none"]
+        },
+        {
+          "id": "hide_variants",
+          "type": "checkbox"
+        },
+        {
+          "id": "enable_video_looping",
+          "type": "checkbox"
+        },
+        {
+          "id": "padding_top",
+          "type": "range",
+          "min": 0,
+          "max": 100,
+          "step": 4
+        },
+        {
+          "id": "padding_bottom",
+          "type": "range",
+          "min": 0,
+          "max": 100,
+          "step": 4
+        }
+      ],
+      "blocks": [
+        {
+          "type": "text",
+          "limit": null,
+          "settings": [
+            {
+              "id": "text",
+              "type": "inline_richtext"
+            },
+            {
+              "id": "text_style",
+              "type": "select",
+              "options": ["body", "subtitle", "uppercase"]
+            }
+          ]
+        },
+        {
+          "type": "title",
+          "limit": 1,
+          "settings": []
+        },
+        {
+          "type": "price",
+          "limit": 1,
+          "settings": []
+        },
+        {
+          "type": "sku",
+          "limit": 1,
+          "settings": [
+            {
+              "id": "text_style",
+              "type": "select",
+              "options": ["body", "subtitle", "uppercase"]
+            }
+          ]
+        },
+        {
+          "type": "inventory",
+          "limit": 1,
+          "settings": [
+            {
+              "id": "text_style",
+              "type": "select",
+              "options": ["body", "subtitle", "uppercase"]
+            },
+            {
+              "id": "inventory_threshold",
+              "type": "range",
+              "min": 0,
+              "max": 100,
+              "step": 1
+            },
+            {
+              "id": "show_inventory_quantity",
+              "type": "checkbox"
+            }
+          ]
+        },
+        {
+          "type": "quantity_selector",
+          "limit": 1,
+          "settings": []
+        },
+        {
+          "type": "variant_picker",
+          "limit": 1,
+          "settings": [
+            {
+              "id": "picker_type",
+              "type": "select",
+              "options": ["dropdown", "button"]
+            },
+            {
+              "id": "swatch_shape",
+              "type": "select",
+              "options": ["circle", "square", "none"]
+            }
+          ]
+        },
+        {
+          "type": "buy_buttons",
+          "limit": 1,
+          "settings": [
+            {
+              "id": "show_dynamic_checkout",
+              "type": "checkbox"
+            },
+            {
+              "id": "show_gift_card_recipient",
+              "type": "checkbox"
+            }
+          ]
+        },
+        {
+          "type": "description",
+          "limit": 1,
+          "settings": []
+        },
+        {
+          "type": "share",
+          "limit": 1,
+          "settings": [
+            {
+              "id": "share_label",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "type": "custom_liquid",
+          "limit": null,
+          "settings": [
+            {
+              "id": "custom_liquid",
+              "type": "liquid"
+            }
+          ]
+        },
+        {
+          "type": "disclosures",
+          "limit": 1,
+          "settings": [
+            {
+              "id": "heading",
+              "type": "text"
+            },
+            {
+              "id": "heading_size",
+              "type": "select",
+              "options": ["h2", "h1", "h0"]
+            },
+            {
+              "id": "open_by_default",
+              "type": "checkbox"
+            }
+          ]
+        },
+        {
+          "type": "collapsible_tab",
+          "limit": null,
+          "settings": [
+            {
+              "id": "heading",
+              "type": "text"
+            },
+            {
+              "id": "icon",
+              "type": "select",
+              "options": [
+                "none",
+                "apple",
+                "banana",
+                "bottle",
+                "box",
+                "carrot",
+                "chat_bubble",
+                "check_mark",
+                "clipboard",
+                "dairy",
+                "dairy_free",
+                "dryer",
+                "eye",
+                "fire",
+                "gluten_free",
+                "heart",
+                "iron",
+                "leaf",
+                "leather",
+                "lightning_bolt",
+                "lipstick",
+                "lock",
+                "map_pin",
+                "nut_free",
+                "pants",
+                "paw_print",
+                "pepper",
+                "perfume",
+                "plane",
+                "plant",
+                "price_tag",
+                "question_mark",
+                "recycle",
+                "return",
+                "ruler",
+                "serving_dish",
+                "shirt",
+                "shoe",
+                "silhouette",
+                "snowflake",
+                "star",
+                "stopwatch",
+                "truck",
+                "washing"
+              ]
+            },
+            {
+              "id": "content",
+              "type": "richtext"
+            },
+            {
+              "id": "page",
+              "type": "page"
+            }
+          ]
+        },
+        {
+          "type": "popup",
+          "limit": null,
+          "settings": [
+            {
+              "id": "text",
+              "type": "text"
+            },
+            {
+              "id": "page",
+              "type": "page"
+            }
+          ]
+        },
+        {
+          "type": "rating",
+          "limit": 1,
+          "settings": []
+        },
+        {
+          "type": "complementary",
+          "limit": 1,
+          "settings": [
+            {
+              "id": "block_heading",
+              "type": "text"
+            },
+            {
+              "id": "make_collapsible_row",
+              "type": "checkbox"
+            },
+            {
+              "id": "icon",
+              "type": "select",
+              "options": [
+                "none",
+                "apple",
+                "banana",
+                "bottle",
+                "box",
+                "carrot",
+                "chat_bubble",
+                "check_mark",
+                "clipboard",
+                "dairy",
+                "dairy_free",
+                "dryer",
+                "eye",
+                "fire",
+                "gluten_free",
+                "heart",
+                "iron",
+                "leaf",
+                "leather",
+                "lightning_bolt",
+                "lipstick",
+                "lock",
+                "map_pin",
+                "nut_free",
+                "pants",
+                "paw_print",
+                "pepper",
+                "perfume",
+                "plane",
+                "plant",
+                "price_tag",
+                "question_mark",
+                "recycle",
+                "return",
+                "ruler",
+                "serving_dish",
+                "shirt",
+                "shoe",
+                "silhouette",
+                "snowflake",
+                "star",
+                "stopwatch",
+                "truck",
+                "washing"
+              ]
+            },
+            {
+              "id": "product_list_limit",
+              "type": "range",
+              "min": 1,
+              "max": 10,
+              "step": 1
+            },
+            {
+              "id": "products_per_page",
+              "type": "range",
+              "min": 1,
+              "max": 4,
+              "step": 1
+            },
+            {
+              "id": "pagination_style",
+              "type": "select",
+              "options": ["dots", "counter", "numbers"]
+            },
+            {
+              "id": "image_ratio",
+              "type": "select",
+              "options": ["portrait", "square"]
+            },
+            {
+              "id": "enable_quick_add",
+              "type": "checkbox"
+            }
+          ]
+        },
+        {
+          "type": "icon-with-text",
+          "limit": null,
+          "settings": [
+            {
+              "id": "layout",
+              "type": "select",
+              "options": ["horizontal", "vertical"]
+            },
+            {
+              "id": "icon_1",
+              "type": "select",
+              "options": [
+                "none",
+                "apple",
+                "banana",
+                "bottle",
+                "box",
+                "carrot",
+                "chat_bubble",
+                "check_mark",
+                "clipboard",
+                "dairy",
+                "dairy_free",
+                "dryer",
+                "eye",
+                "fire",
+                "gluten_free",
+                "heart",
+                "iron",
+                "leaf",
+                "leather",
+                "lightning_bolt",
+                "lipstick",
+                "lock",
+                "map_pin",
+                "nut_free",
+                "pants",
+                "paw_print",
+                "pepper",
+                "perfume",
+                "plane",
+                "plant",
+                "price_tag",
+                "question_mark",
+                "recycle",
+                "return",
+                "ruler",
+                "serving_dish",
+                "shirt",
+                "shoe",
+                "silhouette",
+                "snowflake",
+                "star",
+                "stopwatch",
+                "truck",
+                "washing"
+              ]
+            },
+            {
+              "id": "image_1",
+              "type": "image_picker"
+            },
+            {
+              "id": "heading_1",
+              "type": "inline_richtext"
+            },
+            {
+              "id": "icon_2",
+              "type": "select",
+              "options": [
+                "none",
+                "apple",
+                "banana",
+                "bottle",
+                "box",
+                "carrot",
+                "chat_bubble",
+                "check_mark",
+                "clipboard",
+                "dairy",
+                "dairy_free",
+                "dryer",
+                "eye",
+                "fire",
+                "gluten_free",
+                "heart",
+                "iron",
+                "leaf",
+                "leather",
+                "lightning_bolt",
+                "lipstick",
+                "lock",
+                "map_pin",
+                "nut_free",
+                "pants",
+                "paw_print",
+                "pepper",
+                "perfume",
+                "plane",
+                "plant",
+                "price_tag",
+                "question_mark",
+                "recycle",
+                "return",
+                "ruler",
+                "serving_dish",
+                "shirt",
+                "shoe",
+                "silhouette",
+                "snowflake",
+                "star",
+                "stopwatch",
+                "truck",
+                "washing"
+              ]
+            },
+            {
+              "id": "image_2",
+              "type": "image_picker"
+            },
+            {
+              "id": "heading_2",
+              "type": "inline_richtext"
+            },
+            {
+              "id": "icon_3",
+              "type": "select",
+              "options": [
+                "none",
+                "apple",
+                "banana",
+                "bottle",
+                "box",
+                "carrot",
+                "chat_bubble",
+                "check_mark",
+                "clipboard",
+                "dairy",
+                "dairy_free",
+                "dryer",
+                "eye",
+                "fire",
+                "gluten_free",
+                "heart",
+                "iron",
+                "leaf",
+                "leather",
+                "lightning_bolt",
+                "lipstick",
+                "lock",
+                "map_pin",
+                "nut_free",
+                "pants",
+                "paw_print",
+                "pepper",
+                "perfume",
+                "plane",
+                "plant",
+                "price_tag",
+                "question_mark",
+                "recycle",
+                "return",
+                "ruler",
+                "serving_dish",
+                "shirt",
+                "shoe",
+                "silhouette",
+                "snowflake",
+                "star",
+                "stopwatch",
+                "truck",
+                "washing"
+              ]
+            },
+            {
+              "id": "image_3",
+              "type": "image_picker"
+            },
+            {
+              "id": "heading_3",
+              "type": "inline_richtext"
+            }
+          ]
+        }
+      ]
+    },
     "multicolumn": {
       "max_blocks": null,
       "settings": [
@@ -1053,6 +1625,89 @@
           "settings": []
         }
       ]
+    },
+    "related-products": {
+      "max_blocks": null,
+      "settings": [
+        {
+          "id": "heading",
+          "type": "inline_richtext"
+        },
+        {
+          "id": "heading_size",
+          "type": "select",
+          "options": ["h2", "h1", "h0", "hxl", "hxxl"]
+        },
+        {
+          "id": "products_to_show",
+          "type": "range",
+          "min": 2,
+          "max": 10,
+          "step": 1
+        },
+        {
+          "id": "columns_desktop",
+          "type": "range",
+          "min": 1,
+          "max": 6,
+          "step": 1
+        },
+        {
+          "id": "columns_mobile",
+          "type": "select",
+          "options": ["1", "2"]
+        },
+        {
+          "id": "color_scheme",
+          "type": "color_scheme"
+        },
+        {
+          "id": "image_ratio",
+          "type": "select",
+          "options": ["adapt", "portrait", "square"]
+        },
+        {
+          "id": "image_shape",
+          "type": "select",
+          "options": [
+            "default",
+            "arch",
+            "blob",
+            "chevronleft",
+            "chevronright",
+            "diamond",
+            "parallelogram",
+            "round"
+          ]
+        },
+        {
+          "id": "show_secondary_image",
+          "type": "checkbox"
+        },
+        {
+          "id": "show_vendor",
+          "type": "checkbox"
+        },
+        {
+          "id": "show_rating",
+          "type": "checkbox"
+        },
+        {
+          "id": "padding_top",
+          "type": "range",
+          "min": 0,
+          "max": 100,
+          "step": 4
+        },
+        {
+          "id": "padding_bottom",
+          "type": "range",
+          "min": 0,
+          "max": 100,
+          "step": 4
+        }
+      ],
+      "blocks": []
     },
     "rich-text": {
       "max_blocks": null,
