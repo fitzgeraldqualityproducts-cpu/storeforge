@@ -272,11 +272,23 @@ function rank(type: HomepageSection["type"]) {
   return i === -1 ? SECTION_ORDER.length : i;
 }
 
-const hasBlank = (text: string) => new RegExp(PLACEHOLDER_RE.source).test(text);
+const hasBlank = (text: string) =>
+  new RegExp(PLACEHOLDER_RE.source).test(text) || /\[CONFIRM:[^\]]*\]/.test(text);
+const cleanStrings = <T>(value: T): T =>
+  JSON.parse(
+    JSON.stringify(value, (_k, v: unknown) =>
+      typeof v === "string"
+        ? v
+            .replace(/\s*\[CONFIRM:[^\]]*\]/g, "")
+            .replace(new RegExp(`\\s*${PLACEHOLDER_RE.source}`, "g"), "")
+            .trim()
+        : v,
+    ),
+  ) as T;
 
 /**
  * The store as a shopper should see it: nothing on the storefront may show an unfilled
- * [PLACEHOLDER]. The announcement bar is hidden, list items (badges, benefits, questions) that
+ * [PLACEHOLDER] or [CONFIRM: …] note. The announcement bar is hidden, list items (badges, benefits, questions) that
  * still have a blank are left out, and a section left with nothing is dropped. Pages and
  * policies keep their blanks, because the checklist makes the merchant fill those before a push.
  */
@@ -295,8 +307,9 @@ export function shopperReady(content: StoreContent): StoreContent {
       sections.push(kept.length === list.length ? s : ({ ...s, [key]: kept } as HomepageSection));
       continue;
     }
-    if (s.type !== "hero" && hasBlank(JSON.stringify(s))) continue;
-    sections.push(s);
+    if (!hasBlank(JSON.stringify(s))) sections.push(s);
+    // The hero always stays; only the unverified words are taken out of it.
+    else if (s.type === "hero") sections.push(cleanStrings(s));
   }
   const announcementBar = hasBlank(content.announcementBar) ? "" : content.announcementBar;
   if (

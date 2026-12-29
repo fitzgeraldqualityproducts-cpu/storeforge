@@ -68,3 +68,38 @@ export function highlightPlaceholders(html: string): string {
     (m) => `<mark class="confirm-mark">${m}</mark>`,
   );
 }
+
+const CONFIRM_ANY = /\[CONFIRM:[^\]]*\]/;
+
+/**
+ * A description as a shopper should see it. A [CONFIRM: …] note marks a fact the merchant
+ * hasn't verified, so the line, row or paragraph that carries one is left out (never replaced
+ * with a guess). Lists, tables and headings left empty by that go too. The notes stay in the
+ * merchant's own copy and checklist.
+ */
+export function withoutConfirm(html: string): string {
+  if (!CONFIRM_ANY.test(html)) return html;
+  let out = html;
+  for (const tag of ["li", "tr", "dd", "dt", "p", "h2", "h3", "h4", "h5", "h6"]) {
+    const block = new RegExp(
+      `<${tag}\\b[^>]*>(?:(?!</${tag}>)[\\s\\S])*?\\[CONFIRM:[^\\]]*\\](?:(?!</${tag}>)[\\s\\S])*?</${tag}>\\s*`,
+      "gi",
+    );
+    out = out.replace(block, "");
+  }
+  out = out.replace(/\s*\[CONFIRM:[^\]]*\]/g, "");
+  for (let i = 0; i < 4; i++)
+    out = out.replace(/<(ul|ol|dl|table|tbody|thead)\b[^>]*>\s*<\/\1>\s*/gi, "");
+  // A heading with nothing left under it.
+  for (let i = 0; i < 4; i++)
+    out = out.replace(/<h([2-6])\b[^>]*>(?:(?!<\/h\1>)[\s\S])*<\/h\1>\s*(?=<h[2-6]\b|$)/gi, "");
+  return out.trim();
+}
+
+/** Plain text with any [CONFIRM: …] note removed. */
+export function textWithoutConfirm(text: string): string {
+  return text
+    .replace(/\s*\[CONFIRM:[^\]]*\]/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}

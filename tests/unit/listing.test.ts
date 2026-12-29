@@ -10,7 +10,7 @@ import {
   isSupplierSite,
   suggestPrice,
 } from "@/lib/listing/pricing";
-import { pricingFor, supplierCost } from "@/lib/pipeline/listing";
+import { keepMerchantPrices, pricingFor, supplierCost } from "@/lib/pipeline/listing";
 import { runPreflight } from "@/lib/export/preflight";
 import { shopperReady } from "@/lib/content/structure";
 import { runContent } from "@/lib/pipeline/content";
@@ -21,7 +21,7 @@ import {
   shingles,
   splitSections,
 } from "@/lib/listing/similarity";
-import { confirmMarkers, toHandle, truncateAtWord } from "@/lib/listing/text";
+import { confirmMarkers, toHandle, truncateAtWord, withoutConfirm } from "@/lib/listing/text";
 import { buildMatrix, parseGrams, skuPrefix, validateVariants } from "@/lib/listing/variants";
 import { ProductListing } from "@/lib/schemas";
 import { dripperProject } from "../support/dripper";
@@ -161,6 +161,64 @@ describe("pricing assistant", () => {
     expect(healed.unitCost).toBe(8.9);
     expect(healed.competitorPrice).toBeNull();
     expect(healed.suggestedPrice).toBe(22.99);
+  });
+
+  it("reprices variants on a rebuild unless the merchant set the price", async () => {
+    const p = await dripperProject("Reprice");
+    await runContent(ctxFor(p.id));
+    const before = await getProject(p.id);
+    const [a, b, c] = before.listing!.variants;
+    const last = before.listingMeta!.pricing!.suggestedPrice;
+    await updateProject(p.id, {
+      extractions: [
+        {
+          ...before.extractions[0]!,
+          sourceDomain: "alibaba.com",
+          price: { amount: 8.9, currency: "USD" },
+        },
+      ],
+      listing: {
+        ...before.listing!,
+        variants: [
+          { ...a!, price: last }, // what the app suggested last time
+          { ...b!, price: 8.9 }, // an older build's mistake: the supplier's price
+          { ...c!, price: 41 }, // typed by the merchant
+          ...before.listing!.variants.slice(3),
+        ],
+      },
+    });
+    const kept = keepMerchantPrices(await getProject(p.id), 22.99);
+    expect(kept.slice(0, 3).map((v) => v.price)).toEqual([22.99, 22.99, 41]);
+    // Everything else the merchant set per variant is untouched.
+    expect(kept[0]!.sku).toBe(a!.sku);
+  });
+
+  it("leaves unverified [CONFIRM] lines out of what shoppers read", () => {
+    const html =
+      "<p>A heavyweight hoodie.</p><h3>Details</h3><ul><li>Fabric: [CONFIRM: fiber content]</li><li>Drop shoulder fit</li></ul>" +
+      "<h3>Care</h3><ul><li>[CONFIRM: care instructions]</li></ul><h3>Shipping</h3><p>Ships in [CONFIRM: processing time].</p>";
+    expect(withoutConfirm(html)).toBe(
+      "<p>A heavyweight hoodie.</p><h3>Details</h3><ul><li>Drop shoulder fit</li></ul>",
+    );
+    expect(withoutConfirm("<p>No notes here.</p>")).toBe("<p>No notes here.</p>");
+    const table =
+      "<table><tbody><tr><th>Weight</th><td>[CONFIRM: weight]</td></tr><tr><th>Fit</th><td>Oversized</td></tr></tbody></table>";
+    expect(withoutConfirm(table)).toBe(
+      "<table><tbody><tr><th>Fit</th><td>Oversized</td></tr></tbody></table>",
+    );
+    const hero = shopperReady({
+      announcementBar: "",
+      homepageSections: [
+        {
+          type: "hero",
+          headline: "Warm, heavy, yours",
+          subheadline: "500 gsm [CONFIRM: fabric weight]",
+          ctaLabel: "Shop",
+          ctaLink: "/",
+        },
+      ],
+    } as never).homepageSections[0] as { subheadline: string };
+    expect(hero.subheadline).toBe("500 gsm");
   });
 
   it("flags a product that would sell at the supplier's price", async () => {
