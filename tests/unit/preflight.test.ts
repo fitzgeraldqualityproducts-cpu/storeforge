@@ -36,6 +36,8 @@ describe("pre-flight checklist", () => {
       "variants",
       "handle",
       "confirm",
+      "policies",
+      "content_confirm",
     ]);
     for (const id of [
       "required",

@@ -1,3 +1,4 @@
+import { returnTermSentences } from "@/lib/content/store-details";
 import "server-only";
 import type { ProjectRecord } from "@/lib/db/projects";
 import type { SourceExtraction } from "@/lib/schemas";
@@ -75,6 +76,7 @@ export function productFacts(project: ProjectRecord, opts: { includeAnalysis?: b
     d.freeShippingOver && `free shipping on orders over ${d.freeShippingOver} ${c.currency}`,
     d.jurisdiction && `governing law: ${d.jurisdiction}`,
     d.phone && `phone ${d.phone}`,
+    ...returnTermSentences(d).map((t) => `${t.label.toLowerCase()}: ${t.sentence}`),
   ].filter(Boolean);
   if (details.length)
     ctx.push(

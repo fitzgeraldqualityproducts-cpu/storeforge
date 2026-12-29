@@ -14,6 +14,7 @@ import {
   STORE_DETAIL_FIELDS,
   hasStoreDetails,
   openPlaceholders,
+  openReturnQuestions,
   suggestedDetails,
 } from "@/lib/content/store-details";
 import type { ProjectView } from "@/lib/db/views";
@@ -50,7 +51,11 @@ export function StoreDetailsCard() {
   const [values, setValues] = useState<StoreDetails>(initial);
   const [ackRest, setAckRest] = useState(content?.placeholdersAcknowledged ?? false);
   const open = content ? openPlaceholders(content) : [];
-  const done = hasStoreDetails(saved) && (open.length === 0 || content?.placeholdersAcknowledged);
+  const returnQuestions = content ? openReturnQuestions(content, saved) : [];
+  const done =
+    hasStoreDetails(saved) &&
+    returnQuestions.length === 0 &&
+    (open.length === 0 || content?.placeholdersAcknowledged);
   const [editing, setEditing] = useState(false);
 
   const save = useMutation({
@@ -113,6 +118,9 @@ export function StoreDetailsCard() {
         <CardDescription>
           Your pages and policies have blanks like [SUPPORT EMAIL] and [RETURN WINDOW]. Answer once
           here and every one of them is filled in. Leave anything you don&apos;t know yet.
+          {returnQuestions.length
+            ? " Your refund policy can't go live until you answer the return questions, because only you can decide them."
+            : ""}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -134,15 +142,30 @@ export function StoreDetailsCard() {
                   help={f.help}
                   className={f.wide ? "sm:col-span-2" : undefined}
                 >
-                  <Input
-                    {...fieldAria(id)}
-                    type={f.inputMode === "email" ? "email" : "text"}
-                    inputMode={f.inputMode}
-                    autoComplete="off"
-                    placeholder={f.placeholder}
-                    value={values[f.key]}
-                    onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
-                  />
+                  {f.options ? (
+                    <select
+                      {...fieldAria(id)}
+                      className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                      value={values[f.key]}
+                      onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                    >
+                      {f.options.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <Input
+                      {...fieldAria(id)}
+                      type={f.inputMode === "email" ? "email" : "text"}
+                      inputMode={f.inputMode}
+                      autoComplete="off"
+                      placeholder={f.placeholder}
+                      value={values[f.key]}
+                      onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                    />
+                  )}
                 </Field>
               );
             })}
