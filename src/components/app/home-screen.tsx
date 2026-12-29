@@ -178,15 +178,36 @@ export function HomeScreen({ capabilities }: { capabilities: PublicCapabilities 
                 Start with photos or more options instead
               </button>
             </form>
-            {!capabilities.aiConfigured && (
+            {capabilities.aiProvider === "claude-code" ? (
+              <p className="mt-5 text-xs text-muted-foreground">
+                AI writing runs through Claude Code on this computer with your Claude plan. No API
+                key, no extra charge.
+              </p>
+            ) : capabilities.aiProvider === "api" ? null : (
               <Alert variant="warning" className="mt-5">
                 <SparklesIcon />
-                <AlertTitle>AI is not configured yet</AlertTitle>
+                <AlertTitle>
+                  {capabilities.aiProvider === "fixture"
+                    ? "Template mode: the AI isn't writing yet"
+                    : "AI writing isn't set up yet"}
+                </AlertTitle>
                 <AlertDescription>
                   <p>
-                    Add <code>ANTHROPIC_API_KEY</code> to <code>.env.local</code> to generate
-                    content, or set <code>AI_MODE=fixture</code> to try the offline demo data.
-                    Scraping, uploads and image processing work without it.
+                    {capabilities.aiProvider === "fixture"
+                      ? "Stores are filled in from templates using your product's details. "
+                      : "Reading pages, uploads and image clean-up work without it. "}
+                    {capabilities.claudeCodeInstalled ? (
+                      <>
+                        Claude Code is installed here, so AI writing is free with your Claude plan:
+                        set <code>AI_MODE=claude-code</code> in <code>.env.local</code> and restart.
+                      </>
+                    ) : (
+                      <>
+                        For AI writing at no extra charge, install Claude Code, sign in with your
+                        Claude plan, set <code>AI_MODE=claude-code</code> in <code>.env.local</code>{" "}
+                        and restart. An <code>ANTHROPIC_API_KEY</code> works too, billed per use.
+                      </>
+                    )}
                   </p>
                 </AlertDescription>
               </Alert>

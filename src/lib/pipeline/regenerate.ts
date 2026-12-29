@@ -81,7 +81,9 @@ async function rewriteListingField(ctx: JobContext, req: RegenerateRequest) {
 
 async function regenerateAltText(ctx: JobContext) {
   if (!isAiConfigured()) {
-    throw new UserFacingError("Alt text needs AI. Add ANTHROPIC_API_KEY or edit alt text by hand.");
+    throw new UserFacingError(
+      "Alt text needs AI. Turn AI writing on (see the home page) or edit alt text by hand.",
+    );
   }
   const project = await getProject(ctx.projectId);
   const assets = await orderedActiveAssets(ctx.projectId);

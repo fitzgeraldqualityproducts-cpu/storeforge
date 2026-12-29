@@ -23,6 +23,7 @@ export async function robotsAllows(url: string, policy: UrlPolicy): Promise<bool
         timeoutMs: 8000,
         accept: "text/plain,*/*;q=0.5",
         retries: 0,
+        identity: "bot",
       });
       if (res.status >= 500) {
         robots = robotsParser(robotsUrl, "User-agent: *\nDisallow: /");

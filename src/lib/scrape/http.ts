@@ -7,10 +7,32 @@ export const REQUEST_TIMEOUT_MS = 10_000;
 export const MAX_REDIRECTS = 5;
 export const MAX_HTML_BYTES = 5 * 1024 * 1024;
 
+/** Our own name, used for robots.txt (both the request and the rules we follow). */
 export function userAgent(baseUrl = process.env.APP_BASE_URL || "http://localhost:3000") {
   return `${APP_NAME}Bot/${APP_VERSION} (+${baseUrl}; product research tool; respects robots.txt)`;
 }
 export const ROBOTS_UA_TOKEN = `${APP_NAME}Bot`;
+
+/**
+ * Product pages are opened once, because the merchant pasted the link, the way their own browser
+ * would open them. Most shops answer an unknown bot name with a block page, so page and image
+ * requests identify as an ordinary desktop browser. robots.txt is still honoured, and CAPTCHAs
+ * and logins are never worked around.
+ */
+export const BROWSER_USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const BROWSER_HEADERS: Record<string, string> = {
+  "user-agent": BROWSER_USER_AGENT,
+  "accept-language": "en-US,en;q=0.9",
+  "upgrade-insecure-requests": "1",
+  "sec-ch-ua": '"Chromium";v="131", "Not_A Brand";v="24", "Google Chrome";v="131"',
+  "sec-ch-ua-mobile": "?0",
+  "sec-ch-ua-platform": '"macOS"',
+  "sec-fetch-dest": "document",
+  "sec-fetch-mode": "navigate",
+  "sec-fetch-site": "none",
+  "sec-fetch-user": "?1",
+};
 
 export class FetchError extends Error {
   constructor(
@@ -39,6 +61,8 @@ export interface SafeFetchOptions {
   accept?: string;
   /** Retries on network errors / 5xx / 429 with jittered backoff. */
   retries?: number;
+  /** "bot" sends StoreForge's own name (robots.txt); the default is an ordinary browser. */
+  identity?: "browser" | "bot";
 }
 
 function headerValue(h: Dispatcher.ResponseData["headers"][string]): string {
@@ -88,9 +112,12 @@ async function fetchOnce(raw: string, o: SafeFetchOptions): Promise<SafeResponse
         dispatcher: agent,
         signal,
         headers: {
-          "user-agent": userAgent(),
-          accept: o.accept ?? "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
-          "accept-language": "en-US,en;q=0.8",
+          ...(o.identity === "bot"
+            ? { "user-agent": userAgent(), "accept-language": "en-US,en;q=0.8" }
+            : BROWSER_HEADERS),
+          accept:
+            o.accept ??
+            "text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.7",
         },
       });
       const location = headerValue(res.headers.location);
@@ -129,8 +156,7 @@ async function fetchOnce(raw: string, o: SafeFetchOptions): Promise<SafeResponse
 }
 
 /**
- * GET a URL with SSRF protection on every hop, a timeout, a response size cap and an honest
- * User-Agent. Retries transient failures (network, 429, 5xx) with jitter.
+ * GET a URL with SSRF protection on every hop, a timeout, and a response size cap. Retries transient failures (network, 429, 5xx) with jitter.
  */
 export async function safeFetch(raw: string, o: SafeFetchOptions): Promise<SafeResponse> {
   const retries = o.retries ?? 1;

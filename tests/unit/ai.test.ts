@@ -247,6 +247,6 @@ describe("analysis step (fixture mode)", () => {
       payload: {},
       progress: async () => undefined,
     };
-    await expect(runAnalyze(ctx)).rejects.toThrow(/Upload a few product photos/);
+    await expect(runAnalyze(ctx)).rejects.toThrow(/upload a few product photos/);
   });
 });

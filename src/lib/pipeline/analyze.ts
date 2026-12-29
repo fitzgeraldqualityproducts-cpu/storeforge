@@ -1,3 +1,4 @@
+import type { SourceExtraction } from "@/lib/schemas";
 import "server-only";
 import { analyzeProductImages } from "@/lib/ai/analyze";
 import { assessRisk } from "@/lib/ai/risk";
@@ -33,6 +34,34 @@ const LANGUAGE_NAMES: Record<string, string> = {
 };
 const langName = (code: string) => LANGUAGE_NAMES[code.slice(0, 2).toLowerCase()] ?? code;
 
+const WHY: Record<string, string> = {
+  captcha: "asked for a human check (a CAPTCHA or slider) that only a person can pass",
+  anti_bot: "blocked the visit",
+  login_wall: "only shows this page to signed-in visitors",
+  robots_disallowed: "asks automated tools not to read this page",
+  blocked_url: "isn't an address the app is allowed to open",
+  timeout: "took too long to answer",
+  fetch_failed: "couldn't be reached",
+  not_html: "returned a file instead of a web page",
+  too_large: "sent a page too large to read",
+  browser_unavailable: "needs a browser to load, and none was found on this computer",
+};
+
+/** Why nothing could be read, in words a merchant can act on. */
+export function unreadableMessage(extractions: SourceExtraction[]): string {
+  if (!extractions.length)
+    return "There's nothing to build from yet. Add a product link or upload a few product photos, then build again.";
+  const first = extractions.find((e) => e.warnings.some((w) => w.code in WHY)) ?? extractions[0];
+  const site = first?.sourceDomain || "The site";
+  const code = first?.warnings.find((w) => w.code in WHY)?.code;
+  const why = code ? WHY[code] : "didn't show any product details we could read";
+  const fix =
+    code === "browser_unavailable"
+      ? "Install Google Chrome, then try again. You can also"
+      : "You can";
+  return `${site} ${why}, so the store can't be built from this link yet. ${fix} upload a screenshot of the product page, or paste a link to the same product on another site, and the build carries on by itself.`;
+}
+
 /** The scraper's LLM fallback, when AI is available (live key or offline fixture mode). */
 export function scrapeFallbackFor(projectId: string) {
   return isAiConfigured() ? llmScrapeFallback(projectId) : null;
@@ -57,9 +86,7 @@ export async function runAnalyze(ctx: JobContext, opts: { range?: [number, numbe
   const assets = await orderedActiveAssets(ctx.projectId);
   const hasText = project.extractions.some((e) => e.title || e.description);
   if (!assets.length && !hasText) {
-    throw new UserFacingError(
-      "We couldn't read the product page and there are no photos yet. Upload a few product photos in Step 1 and retry.",
-    );
+    throw new UserFacingError(unreadableMessage(project.extractions));
   }
 
   await ctx.progress(

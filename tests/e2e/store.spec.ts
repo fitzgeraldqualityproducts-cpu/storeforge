@@ -255,6 +255,29 @@ test.describe.serial("fixture product to Shopify bundle", () => {
     checkZip(buf, listing.handle, "legacy");
   });
 
+  test("a site that blocks the app: asks for a screenshot and carries on", async ({
+    page,
+    request,
+  }) => {
+    await page.goto("/");
+    await page.getByLabel("Product link").fill("http://127.0.0.1:4555/blocked");
+    await page.getByLabel(/I have the right to use this product/).click();
+    await page.getByRole("button", { name: "Build my store" }).click();
+    const id = await projectId(page);
+    await expect(page.getByRole("heading", { name: /Send a screenshot instead/ })).toBeVisible({
+      timeout: 90_000,
+    });
+    await expect(page.getByText(/asked for a human check/)).toBeVisible();
+    // Only the request shows, not the whole Step 1 form.
+    await expect(page.getByLabel("Primary product URL")).toBeHidden();
+    await page.getByLabel("Screenshot of the product page").setInputFiles(PHOTOS[0]!);
+    // The build restarts by itself and the finished store opens.
+    await expect(page).toHaveURL(/step=export/, { timeout: 120_000 });
+    const view = await project(request, id);
+    expect(view.project.listing).not.toBeNull();
+    expect(view.assets.filter((a) => !a.discarded)).toHaveLength(1);
+  });
+
   test("every step fits 375, 768 and 1440 px without sideways scrolling", async ({ page }) => {
     for (const width of [375, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });

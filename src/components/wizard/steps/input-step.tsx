@@ -1,7 +1,9 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
 import {
   CheckCircle2Icon,
+  ChevronDownIcon,
   LinkIcon,
   Loader2Icon,
   SaveIcon,
@@ -50,6 +52,9 @@ export function InputStep() {
   });
   const { register, control, formState, handleSubmit, setError, getValues } = form;
   const errors = formState.errors;
+  // The optional details stay folded away unless the merchant opens them or one needs fixing.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const detailError = Object.keys(errors).some((k) => k !== "urls" && k !== "rightsAccepted");
   const values = useWatch({ control });
 
   // Autosave: debounce changes, save only values that pass field validation.
@@ -155,144 +160,156 @@ export function InputStep() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Context</CardTitle>
-            <CardDescription>
-              All optional. The AI uses this to set tone, pricing and audience.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Field id="niche" label="Niche / category" optional>
-              <Input
-                {...fieldAria("niche")}
-                placeholder="e.g. Home coffee gear"
-                {...register("niche")}
-              />
-            </Field>
-            <Field id="tone" label="Desired tone">
-              <Controller
-                control={control}
-                name="tone"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="tone" aria-label="Desired tone">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {TONES.map((t) => (
-                        <SelectItem key={t} value={t}>
-                          {t}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </Field>
-            <Field id="targetCustomer" label="Target customer" optional className="sm:col-span-2">
-              <Input
-                {...fieldAria("targetCustomer")}
-                placeholder="e.g. Remote workers who brew one cup at a time"
-                {...register("targetCustomer")}
-              />
-            </Field>
-            <Field
-              id="brandName"
-              label="Brand name"
-              optional
-              help="Leave blank and we'll suggest six."
-            >
-              <Input {...fieldAria("brandName")} {...register("brandName")} />
-            </Field>
-            <Field id="currency" label="Currency" error={errors.currency?.message}>
-              <Input
-                {...fieldAria("currency", errors.currency?.message)}
-                maxLength={3}
-                className="uppercase"
-                {...register("currency")}
-              />
-            </Field>
-            <Field
-              id="unitCost"
-              label="Unit cost (product + shipping)"
-              optional
-              error={errors.unitCost?.message}
-            >
-              <Input
-                inputMode="decimal"
-                {...fieldAria("unitCost", errors.unitCost?.message)}
-                {...register("unitCost")}
-              />
-            </Field>
-            <Field
-              id="targetMarginPct"
-              label="Target margin %"
-              optional
-              error={errors.targetMarginPct?.message}
-            >
-              <Input
-                inputMode="decimal"
-                placeholder="e.g. 60"
-                {...fieldAria("targetMarginPct", errors.targetMarginPct?.message)}
-                {...register("targetMarginPct")}
-              />
-            </Field>
-            <Field
-              id="targetPrice"
-              label="Target retail price"
-              optional
-              error={errors.targetPrice?.message}
-            >
-              <Input
-                inputMode="decimal"
-                {...fieldAria("targetPrice", errors.targetPrice?.message)}
-                {...register("targetPrice")}
-              />
-            </Field>
-            <Field id="shippingOrigin" label="Ships from" optional>
-              <Input
-                {...fieldAria("shippingOrigin")}
-                placeholder="e.g. Los Angeles, USA"
-                {...register("shippingOrigin")}
-              />
-            </Field>
-            <Field
-              id="targetMarket"
-              label="Target market / country"
-              help="Copy is written in this market's language."
-            >
-              <Input {...fieldAria("targetMarket")} {...register("targetMarket")} />
-            </Field>
-            <Field
-              id="competitorUrls"
-              label="Competitor store URLs"
-              optional
-              error={errors.competitorUrls?.message}
-              help="One per line. Used as reference for positioning only."
-              className="sm:col-span-2"
-            >
-              <Textarea
-                rows={2}
-                {...fieldAria("competitorUrls", errors.competitorUrls?.message)}
-                {...register("competitorUrls")}
-              />
-            </Field>
-            <Field
-              id="notes"
-              label="Anything else the AI should know"
-              optional
-              className="sm:col-span-2"
-            >
-              <Textarea
-                rows={3}
-                placeholder="Materials, what makes it different, things to avoid saying…"
-                {...fieldAria("notes")}
-                {...register("notes")}
-              />
-            </Field>
-          </CardContent>
-        </Card>
+        <details
+          className="group rounded-2xl border border-border/70 bg-card"
+          open={moreOpen || detailError}
+          onToggle={(e) => setMoreOpen(e.currentTarget.open)}
+        >
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-5 [&::-webkit-details-marker]:hidden">
+            <span>
+              <span className="block leading-none font-semibold">More details (optional)</span>
+              <span className="mt-1.5 block text-sm text-muted-foreground">
+                Niche, tone, pricing and audience. Leave it closed and the AI works these out.
+              </span>
+            </span>
+            <ChevronDownIcon
+              className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+              aria-hidden="true"
+            />
+          </summary>
+          <div className="pb-6">
+            <CardContent className="grid gap-4 sm:grid-cols-2">
+              <Field id="niche" label="Niche / category" optional>
+                <Input
+                  {...fieldAria("niche")}
+                  placeholder="e.g. Home coffee gear"
+                  {...register("niche")}
+                />
+              </Field>
+              <Field id="tone" label="Desired tone">
+                <Controller
+                  control={control}
+                  name="tone"
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger id="tone" aria-label="Desired tone">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TONES.map((t) => (
+                          <SelectItem key={t} value={t}>
+                            {t}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </Field>
+              <Field id="targetCustomer" label="Target customer" optional className="sm:col-span-2">
+                <Input
+                  {...fieldAria("targetCustomer")}
+                  placeholder="e.g. Remote workers who brew one cup at a time"
+                  {...register("targetCustomer")}
+                />
+              </Field>
+              <Field
+                id="brandName"
+                label="Brand name"
+                optional
+                help="Leave blank and we'll suggest six."
+              >
+                <Input {...fieldAria("brandName")} {...register("brandName")} />
+              </Field>
+              <Field id="currency" label="Currency" error={errors.currency?.message}>
+                <Input
+                  {...fieldAria("currency", errors.currency?.message)}
+                  maxLength={3}
+                  className="uppercase"
+                  {...register("currency")}
+                />
+              </Field>
+              <Field
+                id="unitCost"
+                label="Unit cost (product + shipping)"
+                optional
+                error={errors.unitCost?.message}
+              >
+                <Input
+                  inputMode="decimal"
+                  {...fieldAria("unitCost", errors.unitCost?.message)}
+                  {...register("unitCost")}
+                />
+              </Field>
+              <Field
+                id="targetMarginPct"
+                label="Target margin %"
+                optional
+                error={errors.targetMarginPct?.message}
+              >
+                <Input
+                  inputMode="decimal"
+                  placeholder="e.g. 60"
+                  {...fieldAria("targetMarginPct", errors.targetMarginPct?.message)}
+                  {...register("targetMarginPct")}
+                />
+              </Field>
+              <Field
+                id="targetPrice"
+                label="Target retail price"
+                optional
+                error={errors.targetPrice?.message}
+              >
+                <Input
+                  inputMode="decimal"
+                  {...fieldAria("targetPrice", errors.targetPrice?.message)}
+                  {...register("targetPrice")}
+                />
+              </Field>
+              <Field id="shippingOrigin" label="Ships from" optional>
+                <Input
+                  {...fieldAria("shippingOrigin")}
+                  placeholder="e.g. Los Angeles, USA"
+                  {...register("shippingOrigin")}
+                />
+              </Field>
+              <Field
+                id="targetMarket"
+                label="Target market / country"
+                help="Copy is written in this market's language."
+              >
+                <Input {...fieldAria("targetMarket")} {...register("targetMarket")} />
+              </Field>
+              <Field
+                id="competitorUrls"
+                label="Competitor store URLs"
+                optional
+                error={errors.competitorUrls?.message}
+                help="One per line. Used as reference for positioning only."
+                className="sm:col-span-2"
+              >
+                <Textarea
+                  rows={2}
+                  {...fieldAria("competitorUrls", errors.competitorUrls?.message)}
+                  {...register("competitorUrls")}
+                />
+              </Field>
+              <Field
+                id="notes"
+                label="Anything else the AI should know"
+                optional
+                className="sm:col-span-2"
+              >
+                <Textarea
+                  rows={3}
+                  placeholder="Materials, what makes it different, things to avoid saying…"
+                  {...fieldAria("notes")}
+                  {...register("notes")}
+                />
+              </Field>
+            </CardContent>
+          </div>
+        </details>
 
         <Card className={errors.rightsAccepted ? "border-destructive" : undefined}>
           <CardContent className="flex items-start gap-3">

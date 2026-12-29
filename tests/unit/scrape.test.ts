@@ -1,9 +1,13 @@
 import { existsSync } from "node:fs";
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createProject, getProject, updateProject } from "@/lib/db/projects";
 import { prisma } from "@/lib/db/client";
 import type { JobContext } from "@/lib/jobs/runner";
+import { unreadableMessage } from "@/lib/pipeline/analyze";
 import { runExtract } from "@/lib/pipeline/extract";
+import { cropRect, readScreenshots } from "@/lib/pipeline/screenshot";
+import { browserCandidates } from "@/lib/scrape/browser";
 import { scrapeUrl } from "@/lib/scrape";
 import { detectWalls } from "@/lib/scrape/detect";
 import { safeFetch } from "@/lib/scrape/http";
@@ -235,6 +239,124 @@ describe("extract job", () => {
   });
 });
 
+describe("sites that turn bots away", () => {
+  it("opens product pages the way a browser does, and still follows robots.txt", async () => {
+    const r = await scrapeUrl(`${site.origin}/browsers-only`, {
+      policy,
+      force: true,
+      useBrowser: false,
+    });
+    expect(r.title).toBe("Stoneware Pour-Over Coffee Dripper");
+    expect(r.warnings.some((w) => w.code === "anti_bot")).toBe(false);
+  });
+
+  it("looks for a browser already on the computer before Playwright's own", () => {
+    const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+    expect(browserCandidates({}, (p) => p === mac)).toEqual([
+      { executablePath: mac, system: true },
+      { system: false },
+    ]);
+    expect(browserCandidates({ CHROMIUM_PATH: "/x/chrome" }, (p) => p === "/x/chrome")[0]).toEqual({
+      executablePath: "/x/chrome",
+      system: false,
+    });
+    expect(browserCandidates({}, () => false)).toEqual([{ system: false }]);
+  });
+
+  it("says why a page couldn't be read and what to do next", async () => {
+    const r = await scrapeUrl(`${site.origin}/blocked`, { policy, force: true, useBrowser: false });
+    const message = unreadableMessage([r]);
+    expect(message).toMatch(/human check/);
+    expect(message).toMatch(/upload a screenshot/);
+    expect(unreadableMessage([])).toMatch(/nothing to build from yet/);
+  });
+});
+
+describe("screenshot instead of a link", () => {
+  const shot = () =>
+    sharp({ create: { width: 1200, height: 900, channels: 3, background: "#d8c7a6" } })
+      .png()
+      .toBuffer();
+
+  it("finds the product photo inside the screenshot, or keeps the whole picture", () => {
+    expect(cropRect({ left: 0.1, top: 0.2, width: 0.5, height: 0.6 }, 1200, 900)).toEqual({
+      left: 120,
+      top: 180,
+      width: 600,
+      height: 540,
+    });
+    // Never past the edge, and never a crop too small to be a product photo.
+    expect(cropRect({ left: 0.8, top: 0.5, width: 0.5, height: 0.9 }, 2000, 2000)).toEqual({
+      left: 1600,
+      top: 1000,
+      width: 400,
+      height: 1000,
+    });
+    expect(cropRect({ left: 0, top: 0, width: 0.1, height: 0.1 }, 1200, 900)).toBeNull();
+    expect(cropRect(null, 1200, 900)).toBeNull();
+  });
+
+  it("adds the screenshot as a photo so the build can carry on, and rejects non-images", async () => {
+    const p = await createProject("Screenshot");
+    const result = await readScreenshots(p.id, [{ name: "page.png", buffer: await shot() }]);
+    // Offline mode has no model to read the text, so only the picture is used.
+    expect(result).toEqual({ read: false, title: null, photos: 1 });
+    const assets = await prisma.asset.findMany({ where: { projectId: p.id } });
+    expect(assets).toHaveLength(1);
+    expect(assets[0]!.origin).toBe("upload");
+    expect((await getProject(p.id)).steps.input.status).toBe("ready");
+    await expect(
+      readScreenshots(p.id, [{ name: "notes.txt", buffer: Buffer.from("hello") }]),
+    ).rejects.toThrow(/isn't an image/);
+  });
+
+  it("keeps details read from a screenshot when the link is read again", async () => {
+    const p = await createProject("Screenshot kept");
+    const url = `${site.origin}/blocked`;
+    await updateProject(p.id, {
+      inputs: { urls: [url], context: (await getProject(p.id)).inputs.context },
+      extractions: [
+        {
+          url,
+          finalUrl: url,
+          sourceDomain: "127.0.0.1",
+          fetchMethod: "screenshot",
+          adapter: null,
+          fetchedAt: new Date().toISOString(),
+          title: "Heavyweight Oversized Hoodie",
+          description: null,
+          price: { amount: 12.5, currency: "USD" },
+          brand: null,
+          sku: null,
+          gtin: null,
+          availability: null,
+          options: [],
+          variants: [],
+          specs: {},
+          images: [],
+          rating: null,
+          shippingInfo: null,
+          language: null,
+          rawText: "",
+          jsonLd: [],
+          warnings: [],
+        },
+      ],
+    });
+    const ctx: JobContext = {
+      jobId: "test",
+      projectId: p.id,
+      type: "extract",
+      payload: {},
+      progress: async () => undefined,
+    };
+    await runExtract(ctx, { force: true });
+    const extractions = (await getProject(p.id)).extractions;
+    expect(extractions.map((e) => e.fetchMethod)).toEqual(["screenshot", "static"]);
+    expect(extractions[0]!.title).toBe("Heavyweight Oversized Hoodie");
+  });
+});
+
 const chromium = process.env.CHROMIUM_PATH ?? "/opt/pw-browsers/chromium";
 describe.runIf(existsSync(chromium))("headless browser fallback", () => {
   it("renders a JS-only page when static HTML is thin", async () => {
@@ -243,5 +365,26 @@ describe.runIf(existsSync(chromium))("headless browser fallback", () => {
     expect(r.fetchMethod).toBe("browser");
     expect(r.title).toBe("Linen Throw Pillow Cover");
     expect(r.price?.amount).toBe(29);
+  }, 60_000);
+
+  it("waits out an automatic browser check instead of giving up", async () => {
+    process.env.CHROMIUM_PATH = chromium;
+    const plain = await scrapeUrl(`${site.origin}/auto-check`, {
+      policy,
+      force: true,
+      useBrowser: false,
+    });
+    expect(plain.warnings.map((w) => w.code)).toContain("anti_bot");
+    const r = await scrapeUrl(`${site.origin}/auto-check`, { policy, force: true });
+    expect(r.fetchMethod).toBe("browser");
+    expect(r.title).toBe("Stoneware Pour-Over Coffee Dripper");
+    expect(r.warnings.some((w) => ["anti_bot", "captcha"].includes(w.code))).toBe(false);
+  }, 60_000);
+
+  it("stops at a check that needs a person", async () => {
+    process.env.CHROMIUM_PATH = chromium;
+    const r = await scrapeUrl(`${site.origin}/blocked`, { policy, force: true });
+    expect(r.warnings.map((w) => w.code)).toContain("captcha");
+    expect(r.title).toBeNull();
   }, 60_000);
 });

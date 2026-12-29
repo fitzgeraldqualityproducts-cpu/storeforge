@@ -47,6 +47,7 @@ export default defineConfig({
         APP_BASE_URL: `http://localhost:${PORT}`,
         SHOPIFY_STORE_DOMAIN: "",
         SHOPIFY_ADMIN_ACCESS_TOKEN: "",
+        CLAUDE_CODE_PATH: "off",
         SHOPIFY_CLIENT_ID: "",
         SHOPIFY_CLIENT_SECRET: "",
         SHOPIFY_THEME_SOURCE_URL: THEME_SOURCE,
