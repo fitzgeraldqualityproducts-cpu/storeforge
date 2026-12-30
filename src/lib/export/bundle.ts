@@ -11,7 +11,7 @@ import { hydrateExport } from "@/lib/db/exports";
 import { getProject, updateProject, type ProjectRecord } from "@/lib/db/projects";
 import { UserFacingError } from "@/lib/errors";
 import type { JobContext } from "@/lib/jobs/runner";
-import { toHandle, withoutConfirm } from "@/lib/listing/text";
+import { confirmMarkers, toHandle, withoutConfirm } from "@/lib/listing/text";
 import { runImages } from "@/lib/pipeline/images";
 import { visionFor } from "@/lib/pipeline/run";
 import { BundleOptions, ValidationReport, type ImageAsset } from "@/lib/schemas";
@@ -221,7 +221,15 @@ export async function runExportBundle(ctx: JobContext, rawOptions: unknown = ctx
       data: json({ listing, images: images.map(({ file: _file, ...rest }) => rest) }),
     },
     { name: "products/description.html", data: `${listing.descriptionHtml}\n` },
-    ...content.pages.map((p) => ({ name: `pages/${p.handle}.html`, data: `${p.bodyHtml}\n` })),
+    ...content.pages.map((p) => {
+      // A policy with facts left out must not be pasted in as if it were finished.
+      const original = project.content?.pages.find((o) => o.handle === p.handle);
+      const missing = p.kind === "policy" && original ? confirmMarkers(original.bodyHtml) : [];
+      const warning = missing.length
+        ? `<!-- NOT READY TO PUBLISH: this policy is missing ${missing.length} fact${missing.length === 1 ? "" : "s"} only you can decide (${missing.join("; ").replace(/--/g, "-")}). Add them before you paste this page. See legal/placeholders-to-fill.md. -->\n`
+        : "";
+      return { name: `pages/${p.handle}.html`, data: `${warning}${p.bodyHtml}\n` };
+    }),
     {
       name: "collections/collections.json",
       data: json(

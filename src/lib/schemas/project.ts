@@ -45,6 +45,12 @@ export const StoreDetails = z.object({
   /** Governing law for the terms, e.g. "California, United States". */
   jurisdiction: z.string().max(120).default(""),
   phone: z.string().max(40).default(""),
+  /** Who pays to send a return back: "customer", "store", "store_if_faulty", or "" (not answered). */
+  returnShipping: z.enum(["", "customer", "store", "store_if_faulty"]).default(""),
+  /** A full phrase, e.g. "5–10 business days". */
+  refundTime: z.string().max(60).default(""),
+  /** "yes", "no", or "" (not answered). */
+  exchanges: z.enum(["", "yes", "no"]).default(""),
 });
 export type StoreDetails = z.infer<typeof StoreDetails>;
 

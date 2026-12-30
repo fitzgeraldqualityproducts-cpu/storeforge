@@ -292,9 +292,16 @@ describe("what gets published", () => {
       analysis: project.analysis,
       assets: [],
     });
-    const item = pf.items.find((i) => i.id === "confirm")!;
-    expect(item.status).toBe("warn");
-    expect(item.detail).toMatch(/in the store content \(.*Page: /);
+    // Every policy with a missing fact is named and blocks; other pages only warn.
+    const policies = pf.items.find((i) => i.id === "policies")!;
+    expect(policies.status).toBe("fail");
+    for (const pg of withNotes.content.pages.filter((x) => x.kind === "policy"))
+      expect(policies.detail).toContain(`${pg.title} is missing 1 fact`);
+    expect(policies.step).toBe("content");
+    const rest = pf.items.find((i) => i.id === "content_confirm")!;
+    expect(rest.status).toBe("warn");
+    expect(rest.step).toBe("content");
+    expect(pf.ok).toBe(false);
   });
 });
 

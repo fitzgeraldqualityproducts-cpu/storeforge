@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { POST as createProjectRoute } from "@/app/api/projects/route";
 import { POST as saveDetails } from "@/app/api/projects/[id]/store-details/route";
 import {
+  applyReturnTerms,
   applyStoreDetails,
+  openReturnQuestions,
   detailFor,
   openPlaceholders,
   suggestedDetails,
@@ -159,5 +161,71 @@ describe("quick start", () => {
       undefined as never,
     );
     expect(bad.status).toBe(400);
+  });
+});
+
+describe("return terms only the merchant can decide", () => {
+  const refund = [
+    "<h2>Returns</h2>",
+    "<p>Return unused items within 30 days.</p>",
+    "<p>[CONFIRM: who pays for return shipping]</p>",
+    "<ul><li>[CONFIRM: how long refunds take]</li><li>[CONFIRM: whether exchanges are offered]</li></ul>",
+    "<p>[CONFIRM: restocking fee, if any]</p>",
+  ].join("");
+
+  async function contentWith(bodies: Record<string, string>) {
+    const p = await dripperProject("Return terms");
+    await runContent(ctxFor(p.id));
+    const content = (await getProject(p.id)).content!;
+    return {
+      ...content,
+      pages: content.pages.map((pg) =>
+        bodies[pg.handle] != null ? { ...pg, bodyHtml: bodies[pg.handle]! } : pg,
+      ),
+    };
+  }
+
+  it("asks, and writes nothing until the merchant answers", async () => {
+    const content = await contentWith({ "refund-policy": refund });
+    const none = StoreDetails.parse({ supportEmail: "a@b.example" });
+    expect(openReturnQuestions(content, none)).toEqual([
+      "Return shipping",
+      "Refund timing",
+      "Exchanges",
+    ]);
+    expect(applyReturnTerms(content, none)).toBe(content);
+  });
+
+  it("puts each answer where its note was, and leaves notes the form can't answer", async () => {
+    const content = await contentWith({ "refund-policy": refund });
+    const answers = StoreDetails.parse({
+      returnShipping: "customer",
+      refundTime: "5–10 business days",
+      exchanges: "no",
+    });
+    const out = applyStoreDetails(content, answers, ctx);
+    const body = out.pages.find((p) => p.handle === "refund-policy")!.bodyHtml;
+    expect(body).toContain(
+      "<p><strong>Return shipping:</strong> You pay the cost of sending a return back to us.</p>",
+    );
+    expect(body).toContain("within 5–10 business days of us receiving your return.");
+    expect(body).toContain("<li><strong>Exchanges:</strong> We don't offer exchanges.");
+    expect(body).toContain("[CONFIRM: restocking fee, if any]");
+    expect(body.match(/\[CONFIRM:/g)).toHaveLength(1);
+    expect(openReturnQuestions(out, answers)).toEqual([]);
+
+    // Changing an answer later rewrites the sentence instead of adding a second one.
+    const changed = applyStoreDetails(out, { ...answers, returnShipping: "store" }, ctx);
+    const again = changed.pages.find((p) => p.handle === "refund-policy")!.bodyHtml;
+    expect(again).toContain("<strong>Return shipping:</strong> We pay for return shipping.");
+    expect(again.match(/Return shipping:/g)).toHaveLength(1);
+  });
+
+  it("states the answers in the refund policy even when it never asked", async () => {
+    const content = await contentWith({ "refund-policy": "<p>Return unused items.</p>" });
+    const out = applyStoreDetails(content, StoreDetails.parse({ exchanges: "yes" }), ctx);
+    const body = out.pages.find((p) => p.handle === "refund-policy")!.bodyHtml;
+    expect(body).toMatch(/<p><strong>Exchanges:<\/strong> We offer exchanges\./);
+    expect(body).not.toContain("Return shipping:");
   });
 });

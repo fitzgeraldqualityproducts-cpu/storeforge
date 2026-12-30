@@ -30,7 +30,9 @@ export interface PreflightItem {
     | "margin"
     | "variants"
     | "handle"
-    | "confirm";
+    | "confirm"
+    | "policies"
+    | "content_confirm";
   label: string;
   status: "pass" | "fail" | "warn";
   detail: string;
@@ -269,31 +271,63 @@ export function runPreflight(i: PreflightInput): Preflight {
       step: "listing",
     });
 
-    // Facts to confirm (advisory): the description, plus pages and the rest of the content.
+    // Facts to confirm in the product description (advisory: those lines are left out).
     const confirm = [...listing.descriptionHtml.matchAll(/\[CONFIRM:\s*([^\]]+)\]/g)].map((m) =>
       m[1]!.trim(),
     );
-    const inContent = content
-      ? findPlaceholders(content).filter((h) => h.token.startsWith("[CONFIRM"))
-      : [];
-    const places = [...new Set(inContent.map((h) => h.where))];
-    const total = confirm.length + inContent.length;
-    const parts = [
-      confirm.length
-        ? `${confirm.length} in the description (${[...new Set(confirm)].slice(0, 4).join(", ")})`
-        : "",
-      inContent.length
-        ? `${inContent.length} in the store content (${places.slice(0, 4).join(", ")}${places.length > 4 ? "…" : ""})`
-        : "",
-    ].filter(Boolean);
     add({
       id: "confirm",
       label: "Facts confirmed",
-      status: total ? "warn" : "pass",
-      detail: total
-        ? `${plural(total, "[CONFIRM] marker")}: ${parts.join(" and ")}. Shoppers don't see those lines: they're left out of the store, the pages and the download until you confirm each fact.`
-        : "No [CONFIRM] markers left in the description or the pages.",
-      step: confirm.length || !inContent.length ? "listing" : "content",
+      status: confirm.length ? "warn" : "pass",
+      detail: confirm.length
+        ? `${plural(confirm.length, "[CONFIRM] marker")} in the description: ${[...new Set(confirm)].slice(0, 4).join(", ")}. Shoppers don't see those lines: they're left out of the store until you confirm each fact in the listing step.`
+        : "No [CONFIRM] markers left in the description.",
+      step: "listing",
+    });
+  }
+
+  if (content) {
+    const notes = findPlaceholders(content).filter((h) => h.token.startsWith("[CONFIRM"));
+    const policyTitles = new Set(
+      content.pages.filter((p) => p.kind === "policy").map((p) => `Page: ${p.title}`),
+    );
+    const group = (hits: typeof notes) => {
+      const by = new Map<string, string[]>();
+      for (const h of hits)
+        by.set(h.where, [
+          ...(by.get(h.where) ?? []),
+          h.token.replace(/^\[CONFIRM:\s*|\]$/g, "").trim(),
+        ]);
+      return [...by.entries()];
+    };
+    // A policy with a fact left out reads as complete but isn't, so it blocks.
+    const inPolicies = group(notes.filter((h) => policyTitles.has(h.where)));
+    add({
+      id: "policies",
+      label: "Policies complete",
+      status: inPolicies.length ? "fail" : "pass",
+      detail: inPolicies.length
+        ? `${inPolicies
+            .map(
+              ([where, facts]) =>
+                `${where.replace(/^Page: /, "")} is missing ${plural(facts.length, "fact")} only you can decide (${[...new Set(facts)].join("; ")})`,
+            )
+            .join(
+              ". ",
+            )}. Answer the return questions in "Add your store details" on the last step, or write the fact into the page (or delete the line) here.`
+        : "No policy has an unconfirmed fact.",
+      step: "content",
+    });
+    const elsewhere = group(notes.filter((h) => !policyTitles.has(h.where)));
+    const count = elsewhere.reduce((n, [, facts]) => n + facts.length, 0);
+    add({
+      id: "content_confirm",
+      label: "Store content facts confirmed",
+      status: count ? "warn" : "pass",
+      detail: count
+        ? `${plural(count, "[CONFIRM] marker")} in ${elsewhere.map(([where, facts]) => `${where} (${facts.length})`).join(", ")}. Shoppers don't see those lines: they're left out until you confirm each fact.`
+        : "No [CONFIRM] markers left in your pages or homepage.",
+      step: "content",
     });
   }
 
