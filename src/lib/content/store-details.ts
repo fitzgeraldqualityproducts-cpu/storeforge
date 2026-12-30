@@ -46,9 +46,8 @@ export const STORE_DETAIL_FIELDS: DetailField[] = [
     label: "Who pays for return shipping?",
     options: [
       { value: "", label: "Not decided yet" },
-      { value: "customer", label: "The customer pays" },
-      { value: "store", label: "We pay" },
-      { value: "store_if_faulty", label: "We pay only if the item is faulty or wrong" },
+      { value: "customer", label: "The customer pays, unless the item is faulty or wrong" },
+      { value: "store", label: "We always pay" },
     ],
   },
   {
@@ -64,6 +63,32 @@ export const STORE_DETAIL_FIELDS: DetailField[] = [
       { value: "", label: "Not decided yet" },
       { value: "yes", label: "Yes" },
       { value: "no", label: "No" },
+    ],
+  },
+  {
+    key: "shippingCost",
+    label: "How do you charge for shipping?",
+    options: [
+      { value: "", label: "Not decided yet" },
+      { value: "calculated", label: "Calculated at checkout" },
+      { value: "flat", label: "A flat rate per order" },
+      { value: "free", label: "Free on every order" },
+    ],
+  },
+  {
+    key: "flatShippingRate",
+    label: "Flat rate amount",
+    help: "Only if you chose a flat rate.",
+    placeholder: "e.g. 4.99",
+    inputMode: "decimal",
+  },
+  {
+    key: "duties",
+    label: "Duties and import taxes on international orders",
+    options: [
+      { value: "", label: "Not decided yet" },
+      { value: "customer", label: "The customer pays them on delivery" },
+      { value: "included", label: "Included in our prices" },
     ],
   },
   {
@@ -100,37 +125,52 @@ export function hasStoreDetails(d: StoreDetails) {
 }
 
 /**
- * Return terms only the merchant can decide. Each answer becomes one plain sentence in the refund
- * policy; without an answer the policy says nothing on the point and the checklist blocks it.
+ * Policy terms only the merchant can decide. Each answer becomes one plain sentence in its policy;
+ * without an answer the policy says nothing on the point and the checklist blocks it.
  */
-interface ReturnTerm {
-  key: "returnShipping" | "refundTime" | "exchanges";
+interface PolicyTerm {
+  key: "returnShipping" | "refundTime" | "exchanges" | "shippingCost" | "duties";
   label: string;
-  /** Matches the words inside a "[CONFIRM: …]" note about this term. */
-  about: RegExp;
-  sentence: (d: StoreDetails) => string;
+  /** Which policy states this term even when it never asked: matched on the page handle. */
+  home: RegExp;
+  /** True when the words inside a "[CONFIRM: …]" note ask about this term. */
+  about: (note: string) => boolean;
+  sentence: (d: StoreDetails, ctx: FillContext) => string;
 }
 
-const RETURN_TERMS: ReturnTerm[] = [
+const REFUND_PAGE = /refund|return/;
+const SHIPPING_PAGE = /shipping|delivery/;
+const amount = (v: string, currency: string) => {
+  const n = Number(v.replace(/[^\d.]/g, ""));
+  return v.trim() && Number.isFinite(n) && n > 0 ? formatMoney(n, currency) : "";
+};
+
+const POLICY_TERMS: PolicyTerm[] = [
   {
     key: "returnShipping",
     label: "Return shipping",
-    about:
-      /return (shipping|postage|label|cost)|who pays|cost of (a )?return|pays? (for )?(the )?return/i,
+    home: REFUND_PAGE,
+    about: (n) =>
+      /return (shipping|postage|label|cost)|who pays|cost of (a )?return|pays? (for )?(the )?return/i.test(
+        n,
+      ),
+    // The faulty-item exception is stated either way, so this never contradicts a damaged-items
+    // section, and the cost is named so a "what does it cost" note is answered too.
     sentence: (d) =>
-      d.returnShipping === "customer"
-        ? "You pay the cost of sending a return back to us."
+      d.returnShipping === "customer" || d.returnShipping === "store_if_faulty"
+        ? "For a change-of-mind return, you pay the postage to send it back to us, at the rate your carrier charges. If your item arrived faulty, damaged or wrong, we cover the return cost."
         : d.returnShipping === "store"
-          ? "We pay for return shipping."
-          : d.returnShipping === "store_if_faulty"
-            ? "We pay for return shipping when an item arrives faulty, damaged or wrong. For any other return, you pay the cost of sending it back."
-            : "",
+          ? "We pay for return shipping, so sending an item back costs you nothing."
+          : "",
   },
   {
     key: "refundTime",
     label: "Refund timing",
-    about:
-      /refund[^\]]*(time|timing|days|when|how long|how soon|process|issued|paid)|(when|how long|how soon)[^\]]*refund/i,
+    home: REFUND_PAGE,
+    about: (n) =>
+      /refund[^\]]*(time|timing|days|when|how long|how soon|process|issued|paid)|(when|how long|how soon)[^\]]*refund/i.test(
+        n,
+      ),
     sentence: (d) =>
       d.refundTime.trim()
         ? `Approved refunds are sent to your original payment method within ${d.refundTime.trim()} of us receiving your return.`
@@ -139,7 +179,8 @@ const RETURN_TERMS: ReturnTerm[] = [
   {
     key: "exchanges",
     label: "Exchanges",
-    about: /exchange/i,
+    home: REFUND_PAGE,
+    about: (n) => /exchange/i.test(n),
     sentence: (d) =>
       d.exchanges === "yes"
         ? "We offer exchanges. Contact us and we'll arrange one."
@@ -147,37 +188,82 @@ const RETURN_TERMS: ReturnTerm[] = [
           ? "We don't offer exchanges. To get a different item, return yours for a refund and place a new order."
           : "",
   },
+  {
+    key: "shippingCost",
+    label: "Shipping cost",
+    home: SHIPPING_PAGE,
+    about: (n) =>
+      !/return/i.test(n) &&
+      /flat|calculated|(shipping|delivery|postage) (rates?|costs?|fees?|charges?|prices?)|(cost|price|rate) of (shipping|delivery)|how (shipping|delivery) is (charged|priced)|how much (is |does )?(shipping|delivery)/i.test(
+        n,
+      ),
+    sentence: (d, c) => {
+      if (d.shippingCost === "free") return "Shipping is free on every order.";
+      if (d.shippingCost === "calculated")
+        return "Shipping is calculated at checkout from your address and what you order, and you see the cost before you pay.";
+      if (d.shippingCost !== "flat") return "";
+      const rate = amount(d.flatShippingRate, c.currency);
+      return rate
+        ? `Shipping is a flat rate of ${rate} per order.`
+        : "Shipping is a flat rate per order, shown at checkout before you pay.";
+    },
+  },
+  {
+    key: "duties",
+    label: "Duties and taxes",
+    home: SHIPPING_PAGE,
+    about: (n) => /dut(y|ies)|customs|import (tax|fee|charge)|tax(es)?\b|vat\b/i.test(n),
+    sentence: (d) =>
+      d.duties === "customer"
+        ? "International orders may be charged duties or import taxes by your country's customs when they arrive. Those charges are yours to pay and aren't included in our prices."
+        : d.duties === "included"
+          ? "Duties and import taxes are included in our prices, so there is nothing more to pay on delivery."
+          : "",
+  },
 ];
 
-/** The return terms the merchant has answered, as shopper-ready sentences. */
-export function returnTermSentences(d: StoreDetails) {
-  return RETURN_TERMS.map((t) => ({ key: t.key, label: t.label, sentence: t.sentence(d) })).filter(
-    (t) => t.sentence,
-  );
+/** The policy terms the merchant has answered, as shopper-ready sentences. */
+export function policyTermSentences(d: StoreDetails, ctx: FillContext) {
+  return POLICY_TERMS.map((t) => ({
+    key: t.key,
+    label: t.label,
+    sentence: t.sentence(d, ctx),
+  })).filter((t) => t.sentence);
 }
 
 const CONFIRM_NOTE = /\[CONFIRM:\s*([^\]]*)\]/g;
-const termsIn = (text: string) =>
-  RETURN_TERMS.filter((t) => [...text.matchAll(CONFIRM_NOTE)].some((m) => t.about.test(m[1]!)));
+const termsFor = (note: string) => POLICY_TERMS.filter((t) => t.about(note));
+const notesIn = (text: string) => [...text.matchAll(CONFIRM_NOTE)].map((m) => m[1]!);
 
-/** Return questions a page still asks that the store details form can answer. */
-export function openReturnQuestions(content: StoreContent, d: StoreDetails) {
-  const asked = new Set(content.pages.flatMap((p) => termsIn(p.bodyHtml)).map((t) => t.key));
-  return RETURN_TERMS.filter((t) => asked.has(t.key) && !t.sentence(d)).map((t) => t.label);
+/** Policy questions a page still asks that the store details form can answer. */
+export function openPolicyQuestions(content: StoreContent, d: StoreDetails, ctx: FillContext) {
+  const asked = new Set(
+    content.pages.flatMap((p) => notesIn(p.bodyHtml).flatMap(termsFor)).map((t) => t.key),
+  );
+  return POLICY_TERMS.filter((t) => asked.has(t.key) && !t.sentence(d, ctx)).map((t) => t.label);
 }
 
-const isRefundPolicy = (p: { handle: string; kind: string }) =>
-  p.kind === "policy" && /refund|return/.test(p.handle);
-const stated = (t: ReturnTerm, sentence: string) => `<strong>${t.label}:</strong> ${sentence}`;
+const stated = (t: PolicyTerm, sentence: string) => `<strong>${t.label}:</strong> ${sentence}`;
 
 /**
- * Write the merchant's return terms into the pages: a paragraph or list item that held a
- * "[CONFIRM: …]" note about a term becomes the sentence for their answer, a sentence written by an
- * earlier save is brought up to date, and the refund policy always ends up stating every answer.
+ * Write the merchant's policy terms into the pages. A "[CONFIRM: …]" note is answered only when
+ * every term it asks about has an answer; its paragraph or list item then becomes the sentence
+ * for those answers. A sentence written by an earlier save is brought up to date, and each term's
+ * own policy always ends up stating it.
  */
-export function applyReturnTerms(content: StoreContent, d: StoreDetails): StoreContent {
-  const answered = RETURN_TERMS.filter((t) => t.sentence(d));
+export function applyPolicyTerms(
+  content: StoreContent,
+  d: StoreDetails,
+  ctx: FillContext,
+): StoreContent {
+  const answered = POLICY_TERMS.filter((t) => t.sentence(d, ctx));
   if (!answered.length) return content;
+  const say = (t: PolicyTerm) => stated(t, t.sentence(d, ctx));
+  /** The answered terms a note asks about, or null when the form can't fully answer it. */
+  const answers = (note: string) => {
+    const terms = termsFor(note);
+    return terms.length && terms.every((t) => answered.includes(t)) ? terms : null;
+  };
   let changed = false;
   const pages = content.pages.map((page) => {
     let html = page.bodyHtml;
@@ -186,7 +272,7 @@ export function applyReturnTerms(content: StoreContent, d: StoreDetails): StoreC
     for (const t of answered) {
       const old = new RegExp(`<strong>${t.label}:</strong>[^<]*`, "g");
       if (old.test(html)) {
-        html = html.replace(old, stated(t, t.sentence(d)));
+        html = html.replace(old, say(t));
         done.add(t.key);
       }
     }
@@ -196,20 +282,32 @@ export function applyReturnTerms(content: StoreContent, d: StoreDetails): StoreC
         "gi",
       );
       html = html.replace(block, (whole: string, inner: string) => {
-        const notes = [...inner.matchAll(CONFIRM_NOTE)];
-        const terms = termsIn(inner).filter((t) => t.sentence(d));
-        // Leave the block alone when it also holds a note the form can't answer.
-        if (!terms.length || notes.some((m) => !answered.some((t) => t.about.test(m[1]!))))
-          return whole;
-        const fresh = terms.filter((t) => !done.has(t.key));
+        const each = notesIn(inner).map(answers);
+        // Leave the block alone when it holds a note the form can't fully answer.
+        if (each.some((terms) => !terms)) return whole;
+        const fresh = [...new Set(each.flatMap((terms) => terms ?? []))].filter(
+          (t) => !done.has(t.key),
+        );
         for (const t of fresh) done.add(t.key);
-        return fresh.length
-          ? `<${tag}>${fresh.map((t) => stated(t, t.sentence(d))).join(" ")}</${tag}>`
-          : "";
+        return fresh.length ? `<${tag}>${fresh.map(say).join(" ")}</${tag}>` : "";
       });
     }
-    if (isRefundPolicy(page))
-      for (const t of answered) if (!done.has(t.key)) html += `<p>${stated(t, t.sentence(d))}</p>`;
+    // Notes outside a paragraph or list item (a table cell, a heading): take the note out and
+    // state the answer at the end of the page instead.
+    const loose: PolicyTerm[] = [];
+    html = html.replace(CONFIRM_NOTE, (whole: string, note: string) => {
+      const terms = answers(note);
+      if (!terms) return whole;
+      loose.push(...terms);
+      return "";
+    });
+    for (const t of answered) {
+      const belongs = page.kind === "policy" && t.home.test(page.handle);
+      if (!done.has(t.key) && (belongs || loose.includes(t))) {
+        html += `<p>${say(t)}</p>`;
+        done.add(t.key);
+      }
+    }
     if (html === page.bodyHtml) return page;
     changed = true;
     return { ...page, bodyHtml: html };
@@ -280,7 +378,7 @@ export function applyStoreDetails(
   ctx: FillContext,
 ): StoreContent {
   if (!hasStoreDetails(details)) return content;
-  let next = applyReturnTerms(content, details);
+  let next = applyPolicyTerms(content, details, ctx);
   const tokens = new Set(findPlaceholders(content).map((h) => h.token));
   let filled = 0;
   for (const token of tokens) {

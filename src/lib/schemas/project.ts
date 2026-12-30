@@ -49,6 +49,12 @@ export const StoreDetails = z.object({
   returnShipping: z.enum(["", "customer", "store", "store_if_faulty"]).default(""),
   /** A full phrase, e.g. "5–10 business days". */
   refundTime: z.string().max(60).default(""),
+  /** How shipping is charged: "calculated", "flat", "free", or "" (not answered). */
+  shippingCost: z.enum(["", "calculated", "flat", "free"]).default(""),
+  /** The flat rate, e.g. "4.99"; only used when shippingCost is "flat". */
+  flatShippingRate: z.string().max(20).default(""),
+  /** Duties and import taxes: "customer" pays on delivery, "included" in prices, or "". */
+  duties: z.enum(["", "customer", "included"]).default(""),
   /** "yes", "no", or "" (not answered). */
   exchanges: z.enum(["", "yes", "no"]).default(""),
 });
