@@ -314,7 +314,7 @@ export function runPreflight(i: PreflightInput): Preflight {
             )
             .join(
               ". ",
-            )}. Answer the return questions in "Add your store details" on the last step, or write the fact into the page (or delete the line) here.`
+            )}. Answer the shipping and return questions in "Add your store details" on the last step, or write the fact into the page (or delete the line) here.`
         : "No policy has an unconfirmed fact.",
       step: "content",
     });

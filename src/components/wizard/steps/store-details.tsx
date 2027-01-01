@@ -14,7 +14,7 @@ import {
   STORE_DETAIL_FIELDS,
   hasStoreDetails,
   openPlaceholders,
-  openReturnQuestions,
+  openPolicyQuestions,
   suggestedDetails,
 } from "@/lib/content/store-details";
 import type { ProjectView } from "@/lib/db/views";
@@ -51,7 +51,9 @@ export function StoreDetailsCard() {
   const [values, setValues] = useState<StoreDetails>(initial);
   const [ackRest, setAckRest] = useState(content?.placeholdersAcknowledged ?? false);
   const open = content ? openPlaceholders(content) : [];
-  const returnQuestions = content ? openReturnQuestions(content, saved) : [];
+  const returnQuestions = content
+    ? openPolicyQuestions(content, saved, { currency: project.inputs.context.currency })
+    : [];
   const done =
     hasStoreDetails(saved) &&
     returnQuestions.length === 0 &&
@@ -119,7 +121,7 @@ export function StoreDetailsCard() {
           Your pages and policies have blanks like [SUPPORT EMAIL] and [RETURN WINDOW]. Answer once
           here and every one of them is filled in. Leave anything you don&apos;t know yet.
           {returnQuestions.length
-            ? " Your refund policy can't go live until you answer the return questions, because only you can decide them."
+            ? ` Your policies can't go live until you answer these, because only you can decide them: ${returnQuestions.join(", ").toLowerCase()}.`
             : ""}
         </CardDescription>
       </CardHeader>
